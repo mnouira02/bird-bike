@@ -102,6 +102,7 @@ nav button.on{color:var(--ac)}
 </section>
 
 <section id="s_diag">
+ <div class="card"><h3>Discovery <small>saved for next time</small></h3><div class="acts" style="margin-top:0"><button id="disc" class="pri">Discover</button><button id="mapl">Map speed limits</button><button id="mapm">Map modes</button></div><pre id="caps" style="height:auto;margin-top:10px"></pre></div>
  <div class="card"><h3>Diagnostics</h3><div class="acts" style="margin-top:0"><button id="test" class="pri">Run self-test</button><button id="share">Share report</button><button id="cpl">Copy log</button><button id="clr">Clear chart</button></div><textarea id="rep"></textarea></div>
  <div class="card"><h3>Frames seen <small>opcode, count, bytes</small></h3><pre id="insp" style="height:22vh"></pre></div>
  <div class="card"><h3>Log</h3><pre id="log"></pre></div>
@@ -131,16 +132,17 @@ nav button.on{color:var(--ac)}
 
 <script>
 'use strict';
-const APP='2.2',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
+const APP='2.3',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>performance.now()/1000;
 const H2=n=>n.toString(16).padStart(2,'0').toUpperCase(),HEX=a=>Array.from(a,H2).join(' ');
 const fromHex=s=>{s=s.replace(/[^0-9a-f]/gi,'');const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return Uint8Array.from(o)};
 const ld=(k,d)=>{try{return Object.assign(d,JSON.parse(localStorage.getItem(k))||{})}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:40}),cache=ld('bird.cache',{recipes:{},bad:{}});
+const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52}),cache=ld('bird.cache',{recipes:{},bad:{}});
 (cache.bad[2]=cache.bad[2]||[]).indexOf('primary_then_secondary')<0&&cache.bad[2].push('primary_then_secondary');
 
 // ---- Protocol registry: one table drives sending, reply matching, naming, stats and the self-test ----
 // name: [group, cmd, default payload, opcodes that count as the reply]
+const LIM_PROBE=[10,15,20,24,25,26,28,30,31,32,33,35,40,45,50,51,52];
 const C={fw:[1,4,[1],['0104','0105','0106','0107']],gearR:[8,1,[1],['0801']],gearW:[8,2,[1],['0802']],modeP:[5,0x21,[1],['0520','0521']],
  limR:[5,0x49,[1],['0549','0574']],limW:[5,0x4A,[1,32],['054A']],lightQ:[5,0x45,[1],['0545']],lightW:[5,0x47,[1],['0547']],
  ride:[5,0x48,[1],['0548']],tele:[5,0x46,[1,1],['0546']],bms:[0xB,1,[1],['0B01']],bat:[0xB,2,[1],['0B02']],beep:[5,0x16,[1],[]],unlock:[5,1,[1],[]]};
@@ -244,25 +246,56 @@ class Bike{
   const orig=T.light===1?1:0;for(const v of[1,0,orig]){await this.req('lightW',[v]);await sleep(300);await this.req('lightQ');rec('headlight '+(v?'on':'off'),T.light===v,'query says '+T.light)}
   this.j('[TEST] done - tap Share report')}
  // Assist mode: use a learned recipe, else probe candidates, keep the one a read-back confirms, never retry ones that dropped the link
- async setMode(m){
-  const r=cache.recipes[m];
+ caps(){cache.caps=cache.caps||{};return cache.caps}
+ // Read-only discovery: asks only the known query commands and lists any reply the bike sends that we have no name for
+ async discover(){
+  if(!this.ok)return this.j('[DISC] connect first');
+  this.j('[DISC] reading every known query (read-only)');
+  for(const n of['fw','lightQ','gearR','limR','bms','bat','ride','tele'])await this.req(n,null,{quiet:1,timeout:1500});
+  const replies=new Set(['0601'].concat(...Object.values(C).map(d=>d[3])));
+  const unk=Object.keys(this.seen).filter(k=>!replies.has(k)).map(k=>k+' (seen '+this.seen[k].n+'x)');
+  Object.assign(this.caps(),{unknown:unk,discoveredAt:Date.now()});sv('bird.cache',cache);
+  this.find('[DISC] done - unnamed frames: '+(unk.join(', ')||'none'))}
+ // Speed-limit map: tries each probe value, reads back what the ECU kept, restores the original value at the end
+ async mapLimits(){
+  if(!this.ok)return this.j('[MAP] connect first');
+  if(this.T.lim==null)await this.req('limR');
+  const was=this.T.lim;if(was==null)return this.j('[MAP] cannot read the current limit - aborting');
+  const acc=[],rej=[];this.j('[MAP] testing '+LIM_PROBE.filter(v=>v<=cfg.maxlim).length+' values, original '+was+' km/h will be restored');
+  for(const v of LIM_PROBE.filter(v=>v<=cfg.maxlim)){await this.req('limW',[1,v]);await sleep(350);await this.req('limR');const got=this.T.lim;(got===v?acc:rej).push(v);this.j('[MAP] '+v+' -> '+(got===v?'accepted':'rejected (bike keeps '+got+')'))}
+  await this.req('limW',[1,was]);await sleep(350);await this.req('limR');
+  const restored=this.T.lim===was;
+  Object.assign(this.caps(),{limits:acc,limitsRejected:rej,limitsAt:Date.now(),restoredTo:was});sv('bird.cache',cache);
+  this.find('[MAP] speed limits accepted: '+(acc.join(', ')||'none')+' | rejected: '+(rej.join(', ')||'none')+' | original '+was+' '+(restored?'restored':'NOT restored - set it manually'))}
+ // Mode map: every mode is probed (never retrying a candidate that crashed); outcomes are saved
+ async mapModes(){
+  if(!this.ok)return this.j('[MAP] connect first');
+  for(let m=0;m<4&&this.ok;m++)await this.setMode(m,true);
+  const md=this.caps().modes||{};this.find('[MAP] modes: '+[0,1,2,3].map(m=>'mode '+m+' = '+(md[m]?(md[m].name||'-')+' ('+md[m].result+')':'not mapped')).join(' | '))}
+ async setMode(m,force){
+  const r=!force&&cache.recipes[m];
   if(r){this.j("[MODE] using learned '"+r.n+"'");for(const x of r.s){await this.tx(x[0],x[1],x[2]);await sleep(150)}return}
-  const bad=cache.bad[m]=cache.bad[m]||[];this.j('[CALIBRATE] no verified command for mode '+m+' - probing (keep the bike still; the display may blink)');
+  const modes=this.caps().modes=this.caps().modes||{};const bad=cache.bad[m]=cache.bad[m]||[];
+  this.j('[MODE] probing mode '+m+' (keep the bike still; the display may blink)');
   for(const [n,steps] of cands(m)){
-   if(bad.indexOf(n)>=0)continue;this.crash=false;this.j('[CALIBRATE] trying '+n);
-   try{for(const x of steps){await this.tx(x[0],x[1],x[2]);await sleep(200)}}catch(e){this.j('[CALIBRATE] '+n+' failed to send: '+e.message);continue}
-   await sleep(600);
-   if(this.crash||!this.ok){bad.push(n);sv('bird.cache',cache);this.find('[CALIBRATE] '+n+' dropped the link for mode '+m+' - marked bad');if(!await this.reconnect())return this.j('[CALIBRATE] could not reconnect - reconnect manually');continue}
+   if(bad.indexOf(n)>=0)continue;this.crash=false;this.j('[MODE] trying '+n);
+   try{for(const x of steps){await this.tx(x[0],x[1],x[2]);await sleep(200)}}catch(e){this.j('[MODE] '+n+' not sent: '+e.message);continue}
+   await sleep(700);
+   // alive check: the display must still answer a telemetry query after the write
+   const alive=this.ok&&!this.crash&&!!(await this.req('tele',null,{quiet:1,timeout:1800}));
+   if(!alive){bad.push(n);modes[m]={name:n,result:'display or link lost',at:Date.now()};sv('bird.cache',cache);
+    this.find('[MODE] '+n+' took the display or link down in mode '+m+' - never retried');
+    if(!await this.reconnect())return this.j('[MODE] could not reconnect - reconnect manually');continue}
    this.lastGear=null;await this.req('gearR');
-   if(this.lastGear===m){cache.recipes[m]={n:n,s:steps};sv('bird.cache',cache);this.ui.learned();return this.find("[CALIBRATE] confirmed - locked '"+n+"' for mode "+m)}
-   this.j('[CALIBRATE] '+n+': no confirmed effect (read-back gave '+this.lastGear+')')}
-  this.find('[CALIBRATE] exhausted candidates for mode '+m)}
+   if(this.lastGear===m){cache.recipes[m]={n:n,s:steps};modes[m]={name:n,result:'confirmed',at:Date.now()};sv('bird.cache',cache);this.ui.learned();return this.find("[MODE] confirmed '"+n+"' for mode "+m)}
+   this.j('[MODE] '+n+': no confirmed effect (read-back gave '+this.lastGear+')')}
+  modes[m]={result:'no working command found',at:Date.now()};sv('bird.cache',cache);this.find('[MODE] no working command found for mode '+m)}
  async reconnect(){for(let i=1;i<=3;i++){await sleep(2000);this.j('[RECONNECT] '+i+'/3');try{await this.connect(this.dev);return true}catch(e){}}return false}
  // Everything needed to troubleshoot remotely; the AES key and session token are never included
  report(){const tk=this.token?HEX(this.token):null,sc=l=>tk?l.split(tk).join('TOKEN'):l;
   return JSON.stringify({app:APP,at:new Date().toISOString(),ua:navigator.userAgent,device:this.dev&&this.dev.name,savedBike:typeof known==='undefined'?null:known,chars:this.chars,cfg:Object.assign({},cfg,{key:cfg.key?'(set)':''}),div:this.div(),volCalib:this.cal,currentRatios:this.cr,
    state:this.T,tests:this.tests,findings:this.finds,cmdStats:this.stat,frames:Object.fromEntries(Object.keys(this.seen).sort().map(k=>{const e=this.seen[k];return[k,{n:e.n,last:sc(e.last),varyingBytes:e.lo.map((l,i)=>l!==e.hi[i]?i:-1).filter(i=>i>=0)}]})),
-   recipes:cache.recipes,badModes:cache.bad,log:this.logs.slice(-200).map(sc)},null,1)}
+   recipes:cache.recipes,badModes:cache.bad,capabilities:cache.caps||{},log:this.logs.slice(-200).map(sc)},null,1)}
 }
 //#UI
 const U=s=>{const d=bike.div(),v=s.vr/d.vd,a=s.cr/d.cd;return{t:s.t,kmh:s.sp/d.sd,amps:a,volts:v,w:v*a*(cfg.flip?-1:1)}};
@@ -305,7 +338,12 @@ $('conn').onclick=async()=>{try{
 $('stm').onchange=()=>bike.setStream($('stm').checked).catch(e=>bike.j('[ERR] '+e.message));
 $('clr').onclick=()=>{bike.S.length=0;draw()};
 document.querySelectorAll('#wseg button').forEach(b=>b.onclick=()=>{$('win').value=b.dataset.w;document.querySelectorAll('#wseg button').forEach(x=>x.classList.toggle('on',x===b));draw()});
-$('sm').onclick=()=>{$('sl').value=Math.max(10,(parseInt($('sl').value,10)||32)-1)};$('sp').onclick=()=>{$('sl').value=Math.min(cfg.maxlim,(parseInt($('sl').value,10)||32)+1)};
+const limList=()=>{const a=cache.caps&&cache.caps.limits;return a&&a.length?a.slice().sort((x,y)=>x-y):null};
+$('sm').onclick=()=>{const v=parseInt($('sl').value,10)||32,L=limList();if(L){const n=L.filter(x=>x<v).pop();if(n!=null)$('sl').value=n;return}$('sl').value=Math.max(10,v-1)};
+$('sp').onclick=()=>{const v=parseInt($('sl').value,10)||32,L=limList();if(L){const n=L.find(x=>x>v);if(n!=null)$('sl').value=n;return}$('sl').value=Math.min(cfg.maxlim,v+1)};
+$('disc').onclick=()=>bike.discover().catch(e=>bike.j('[ERR] '+e.message));
+$('mapl').onclick=()=>{if(!bike.ok)return bike.j('[MAP] connect first');if(!confirm('Mapping writes several speed limits to the bike, then puts yours back. Keep the bike still. Continue?'))return;bike.mapLimits().catch(e=>bike.j('[ERR] '+e.message))};
+$('mapm').onclick=()=>{if(!bike.ok)return bike.j('[MAP] connect first');if(!confirm('Mapping probes each assist mode. The display may blink, and a mode that crashes it is never tried again. Keep the bike still. Continue?'))return;bike.mapModes().catch(e=>bike.j('[ERR] '+e.message))};
 $('test').onclick=()=>bike.selfTest().catch(e=>bike.j('[ERR] '+e.message));
 $('cpl').onclick=()=>{try{navigator.clipboard.writeText($('log').textContent);bike.j('[GUI] log copied')}catch(e){bike.j('[GUI] copy failed: '+e.message)}};
 $('share').onclick=async()=>{const t=bike.report();
@@ -322,6 +360,9 @@ const rows=()=>{const T=bike.T,d=bike.div(),s=T.last,u=s&&U(s),f=(v,n)=>typeof v
  ['Power',u?Math.round(u.w)+' W':'--'],['BMS',T.bmsV!=null?f(T.bmsV,2)+' V '+f(T.bmsA)+' A '+T.temp+' C':'--'],['Gear',T.gear!=null?T.gear+' (field2 '+T.gearMax+')':'--'],['Headlight',T.light==null?'--':T.light===1?'ON':'OFF'],
  ['Speed cap',T.lim!=null?T.lim+' km/h (mode '+T.limMode+')':'--'],['Odometer',T.total!=null?'Trip '+f(T.trip)+' | Total '+f(T.total)+' km ('+T.mins+' min)':'--'],['Firmware',(T.fwStr||'--')+(T.fw?' v'+T.fw:'')],['Byte 12 (unknown)',s?String(s.b12):'--']]
   .map(r=>'<div class="kv"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('')};
+const capsText=()=>{const c=cache.caps||{},L=c.limits&&c.limits.length?c.limits.join(', '):'not mapped yet',R=c.limitsRejected&&c.limitsRejected.length?c.limitsRejected.join(', '):'-';
+ const M=[0,1,2,3].map(m=>'mode '+m+': '+(c.modes&&c.modes[m]?(c.modes[m].name||'-')+' - '+c.modes[m].result:'not mapped')).join('\n');
+ return 'Speed limits accepted: '+L+'\nRejected: '+R+'\n\n'+M+'\n\nUnnamed frames: '+((c.unknown||[]).join(', ')||'none yet')};
 const insp=()=>Object.keys(bike.seen).sort().map(k=>{const e=bike.seen[k],v=e.lo.map((l,i)=>l!==e.hi[i]?i:-1).filter(i=>i>=0);return k+(NM[k]?' '+NM[k]:'')+' n='+e.n+' '+e.last+(v.length?' vary['+v+']':'')}).join('\n');
 const nice=v=>{if(!(v>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(v))),f=v/e;return(f<=1?1:f<=2?2:f<=5?5:10)*e};
 const pc=(a,p)=>{const b=a.slice().sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(p*b.length))]};
@@ -368,7 +409,7 @@ function draw(){
  const e=P.length-1,lx=X(P[e].t);dot(lx,Math.min(T0+ph,Math.max(T0,YP(w[e]))),AC);dot(lx,Math.min(sT+sh,Math.max(sT,YS(k[e]))),SP);
  const on=P.filter(p=>p.w>0&&Math.abs(p.amps)>=cfg.on);let wh=0;for(let i=1;i<P.length;i++)wh+=P[i].w*Math.min(5,P[i].t-P[i-1].t)/3600;
  $('stats').innerHTML=[['Peak',Math.round(Math.max.apply(null,w))+' W'],['Avg on',(on.length?Math.round(on.reduce((a,p)=>a+p.w,0)/on.length):0)+' W'],['Energy',wh.toFixed(2)+' Wh'],['Top',Math.max.apply(null,k).toFixed(1)+' km/h']].map(a=>'<div><b>'+a[1]+'</b><span>'+a[0]+'</span></div>').join('')}
-function refresh(){badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag')$('insp').textContent=insp()}
+function refresh(){badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
 setInterval(refresh,500);fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
 if(!navigator.bluetooth||!window.isSecureContext){const e=$('err');e.style.display='block';e.textContent=!navigator.bluetooth?'This browser has no Web Bluetooth. Open this page in Bluefy.':'Web Bluetooth needs HTTPS - host this page on an https:// address.'}
 draw();
