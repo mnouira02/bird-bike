@@ -67,6 +67,21 @@ label.f{display:block;font-size:12px;color:var(--mu);margin:14px 0 6px}label.f:f
 pre{background:#07090b;color:#7ee7c5;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px;border-radius:12px;height:34vh;overflow:auto;white-space:pre-wrap;margin:0;-webkit-overflow-scrolling:touch}
 textarea{width:100%;height:30vh;margin-top:10px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:10px;display:none}
 .hint{font-size:12px;color:var(--mu);line-height:1.6}
+
+.htop{display:flex;align-items:center;justify-content:space-between;gap:6px}.htop .pill{padding:6px 10px 6px 9px;font-size:10px;letter-spacing:.1em}
+.recb{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 10px;border-radius:999px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;background:var(--s2);color:var(--tx)}
+.recb i{width:9px;height:9px;border-radius:50%;background:#f87171}.recb.on{background:rgba(248,113,113,.16);color:#fecaca}.recb.on i{animation:pulse 1.2s infinite}
+.rtime{min-width:68px;text-align:right;font-size:12px;color:var(--mu);white-space:nowrap}.moving .recb{opacity:1}
+.rc{cursor:pointer}.rh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.rh b{font-weight:600}.rh span{font-size:12px;color:var(--mu)}
+.rm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.rm b{display:block;font-size:18px;font-weight:300}.rm small,.mg span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.empty{text-align:center;color:var(--mu);padding:30px 16px;line-height:1.7}
+.rtt{font-size:22px;font-weight:200;margin:-2px 0 12px}.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px}.mg b{display:block;font-size:17px;font-weight:400;margin-bottom:1px}
+.note{margin-top:12px;font-size:11px;color:var(--mu)}
+#mapc{width:100%;height:300px;display:block;margin-top:6px;border-radius:12px;background:#0d1014}#proc{width:100%;height:170px;display:block}
+.legend{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--mu)}.legend i{flex:1;height:8px;border-radius:4px}
+.hb{display:grid;grid-template-columns:58px 1fr 52px;align-items:center;gap:8px;padding:5px 0;font-size:12px}.hb span{color:var(--mu)}.hb em{font-style:normal;text-align:right}
+.tr{height:8px;border-radius:4px;background:var(--s2);overflow:hidden}.tr i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#38bdf8,#5eead4)}
+nav button{font-size:9.5px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:rgba(12,15,19,.78);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--ln);transition:opacity .4s}
 nav button{flex:1;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;letter-spacing:.08em;color:var(--mu);padding:6px 0}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -82,7 +97,7 @@ nav button.on{color:var(--ac)}
 
 <section id="s_ride" class="on">
  <div class="card hero">
-  <div id="badge" class="pill off"><i></i><span id="btxt">Stream off</span></div>
+  <div class="htop"><button id="rec" class="recb"><i></i><span id="rect">Start</span></button><div id="badge" class="pill off"><i></i><span id="btxt">Stream off</span></div><span id="rt" class="rtime"></span></div>
   <div class="speed"><b id="hs">--</b><small>km/h</small></div>
   <div class="trio quiet"><div><b id="hp">--</b><small>Watts</small></div><div><b id="hv">--</b><small>Volts</small></div><div><b id="hb">--</b><small>Battery</small></div></div>
  </div>
@@ -92,6 +107,8 @@ nav button.on{color:var(--ac)}
   <div id="stats" class="quiet"></div>
  </div>
 </section>
+
+<section id="s_trips"><div id="tlist"></div><div id="trep" style="display:none"></div></section>
 
 <section id="s_ctl">
  <div class="card"><h3>Bike</h3><div id="tele"></div><div class="acts" id="c0"></div></div>
@@ -125,6 +142,7 @@ nav button.on{color:var(--ac)}
 
 <nav>
  <button data-t="ride" class="on"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></svg>Ride</button>
+ <button data-t="trips"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>Rides</button>
  <button data-t="ctl"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Controls</button>
  <button data-t="diag"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>Diag</button>
  <button data-t="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Setup</button>
@@ -297,6 +315,42 @@ class Bike{
    state:this.T,tests:this.tests,findings:this.finds,cmdStats:this.stat,frames:Object.fromEntries(Object.keys(this.seen).sort().map(k=>{const e=this.seen[k];return[k,{n:e.n,last:sc(e.last),varyingBytes:e.lo.map((l,i)=>l!==e.hi[i]?i:-1).filter(i=>i>=0)}]})),
    recipes:cache.recipes,badModes:cache.bad,capabilities:cache.caps||{},log:this.logs.slice(-200).map(sc)},null,1)}
 }
+// ---- Rides: pure helpers (no DOM) ----
+const RAD=Math.PI/180,BANDS=[['Stopped',-1,1.5],['1.5-10',1.5,10],['10-20',10,20],['20-25',20,25],['25-32',25,32],['32+',32,999]];
+const hav=(a,b)=>{const dl=(b[0]-a[0])*RAD,dn=(b[1]-a[1])*RAD,x=Math.pow(Math.sin(dl/2),2)+Math.cos(a[0]*RAD)*Math.cos(b[0]*RAD)*Math.pow(Math.sin(dn/2),2);return 12742000*Math.asin(Math.min(1,Math.sqrt(x)))};
+const tod=ms=>{const h=new Date(ms).getHours();return h>=5&&h<11?'Morning':h>=11&&h<14?'Midday':h>=14&&h<18?'Afternoon':h>=18&&h<22?'Evening':'Night'};
+const esc=s=>String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const spColor=t=>'hsl('+Math.round(205-205*Math.max(0,Math.min(1,t)))+',85%,58%)';   // slow = blue ... fast = red
+// ride point: [time ms, lat, lon, accuracy m, altitude m, bike km/h, gps km/h, watts, battery %, volts]
+const pspeed=p=>p[5]!=null?p[5]:(p[6]!=null?p[6]:0);
+function summarize(r){
+ const P=r.pts||[],S={n:P.length};if(P.length<2)return S;
+ S.start=r.start||P[0][0];S.end=r.end||P[P.length-1][0];S.dur=Math.max(0,(S.end-S.start)/1000);
+ let gd=0,sd=0,mov=0,wh=0,rg=0,wOn=0,tOn=0,gaps=0,gn=0,pg=null,b0=null,b1=null;const hist=BANDS.map(()=>0);
+ S.vmax=0;S.pk=0;S.vmin=null;S.vmx=null;
+ for(let i=0;i<P.length;i++){const p=P[i];S.vmax=Math.max(S.vmax,pspeed(p));
+  if(p[8]!=null){if(b0==null)b0=p[8];b1=p[8]}
+  if(p[9]!=null){S.vmin=S.vmin==null?p[9]:Math.min(S.vmin,p[9]);S.vmx=S.vmx==null?p[9]:Math.max(S.vmx,p[9])}
+  if(p[7]!=null)S.pk=Math.max(S.pk,p[7]);
+  if(p[1]!=null&&(p[3]==null||p[3]<=50)){gn++;const q=[p[1],p[2],p[0]];   // GPS distance: ignore jitter under 3 m and jumps faster than 90 km/h
+   if(!pg)pg=q;else{const dd=hav(pg,q),dt=Math.max(1,(p[0]-pg[2])/1000);if(dd>=3){if(dd/dt<=25)gd+=dd;pg=q}}}
+  if(i){const dtr=(p[0]-P[i-1][0])/1000,dt=Math.min(5,dtr),q=P[i-1],k0=pspeed(q);if(dtr>5)gaps+=dtr-5;
+   sd+=k0/3.6*dt;if(k0>1.5)mov+=dt;const bi=BANDS.findIndex(b=>k0>=b[1]&&k0<b[2]);hist[bi<0?BANDS.length-1:bi]+=dt;
+   if(q[7]!=null){wh+=Math.max(0,q[7])*dt/3600;rg+=Math.max(0,-q[7])*dt/3600;if(q[7]>1){wOn+=q[7]*dt;tOn+=dt}}}}
+ S.bat0=b0!=null?b0:(r.bat0!=null?r.bat0:null);S.bat1=b1!=null?b1:(r.bat1!=null?r.bat1:null);S.used=S.bat0!=null&&S.bat1!=null?S.bat0-S.bat1:null;
+ S.gpsN=gn;S.distSrc=gn>=2&&gd>0?'GPS':'bike speed';S.dist=S.distSrc==='GPS'?gd:sd;S.moving=mov;S.avg=mov>0?S.dist/1000/(mov/3600):0;
+ S.wh=wh;S.rg=rg;S.avgOn=tOn>0?wOn/tOn:0;S.whkm=S.dist>300?(wh-rg)/(S.dist/1000):null;S.hist=BANDS.map((b,i)=>[b[0],hist[i]]);S.gaps=gaps;
+ const A=P.filter(p=>p[4]!=null&&p[1]!=null).map(p=>p[4]);   // climb: smoothed altitude with 1.5 m hysteresis
+ if(A.length>5){const sm=A.map((_,i)=>{let s=0,c=0;for(let j=Math.max(0,i-2);j<=Math.min(A.length-1,i+2);j++){s+=A[j];c++}return s/c});let asc=0,ref=sm[0];for(const v of sm){if(v>ref+1.5){asc+=v-ref;ref=v}else if(v<ref-1.5)ref=v}S.asc=asc}
+ return S}
+function gpxOf(r){const G=(r.pts||[]).filter(p=>p[1]!=null);
+ return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Bird BLE" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+esc(r.name||'Ride')+'</name><trkseg>\n'+
+  G.map(p=>'<trkpt lat="'+p[1].toFixed(6)+'" lon="'+p[2].toFixed(6)+'">'+(p[4]!=null?'<ele>'+p[4].toFixed(1)+'</ele>':'')+'<time>'+new Date(p[0]).toISOString()+'</time></trkpt>').join('\n')+'\n</trkseg></trk></gpx>'}
+const fmtDur=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function summaryText(r,S){const f=(v,d)=>v==null?'--':v.toFixed(d);
+ return [r.name+' - '+new Date(S.start).toLocaleString(),'Duration '+fmtDur(S.dur)+' (moving '+fmtDur(S.moving)+')','Distance '+f(S.dist/1000,2)+' km ('+S.distSrc+')','Average moving '+f(S.avg,1)+' km/h, top '+f(S.vmax,1)+' km/h',
+  'Battery '+(S.bat0!=null?S.bat0+'% -> '+S.bat1+'% (used '+S.used+'%)':'--'),'Energy '+f(S.wh,1)+' Wh'+(S.whkm!=null?' ('+f(S.whkm,1)+' Wh/km)':'')+', regen '+f(S.rg,1)+' Wh','Peak power '+Math.round(S.pk)+' W, average with motor on '+Math.round(S.avgOn)+' W',
+  'Voltage '+(S.vmin!=null?f(S.vmin,1)+'-'+f(S.vmx,1)+' V':'--'),'Climb '+(S.asc!=null?Math.round(S.asc)+' m':'--')].join('\n')}
 //#UI
 const U=s=>{const d=bike.div(),v=s.vr/d.vd,a=s.cr/d.cd;return{t:s.t,kmh:s.sp/d.sd,amps:a,volts:v,w:v*a*(cfg.flip?-1:1)}};
 let tabNow='ride';
@@ -352,7 +406,7 @@ $('share').onclick=async()=>{const t=bike.report();
 const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
 $('save').onclick=()=>{cfg.key=$('k').value.replace(/[^0-9a-f]/gi,'');['sd','cd','vd'].forEach(i=>cfg[i]=parseFloat($(i).value)||0);cfg.on=parseFloat($('on').value)||0.8;cfg.maxlim=Math.min(99,parseInt($('maxlim').value,10)||40);
  cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
-function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));refresh()}
+function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
 const rows=()=>{const T=bike.T,d=bike.div(),s=T.last,u=s&&U(s),f=(v,n)=>typeof v==='number'&&isFinite(v)?v.toFixed(n==null?1:n):'--';
@@ -409,8 +463,102 @@ function draw(){
  const e=P.length-1,lx=X(P[e].t);dot(lx,Math.min(T0+ph,Math.max(T0,YP(w[e]))),AC);dot(lx,Math.min(sT+sh,Math.max(sT,YS(k[e]))),SP);
  const on=P.filter(p=>p.w>0&&Math.abs(p.amps)>=cfg.on);let wh=0;for(let i=1;i<P.length;i++)wh+=P[i].w*Math.min(5,P[i].t-P[i-1].t)/3600;
  $('stats').innerHTML=[['Peak',Math.round(Math.max.apply(null,w))+' W'],['Avg on',(on.length?Math.round(on.reduce((a,p)=>a+p.w,0)/on.length):0)+' W'],['Energy',wh.toFixed(2)+' Wh'],['Top',Math.max.apply(null,k).toFixed(1)+' km/h']].map(a=>'<div><b>'+a[1]+'</b><span>'+a[0]+'</span></div>').join('')}
-function refresh(){badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
-setInterval(refresh,500);fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
+
+// ---- Rides (UI): GPS + bike telemetry sampled once a second and saved on this phone ----
+const fmtDay=ms=>new Date(ms).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}),fmtClock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const rideStore={get(){try{return JSON.parse(localStorage.getItem('bird.rides'))||[]}catch(e){return[]}},
+ set(a){for(let i=0;i<25&&a.length;i++){try{localStorage.setItem('bird.rides',JSON.stringify(a));return true}catch(e){a=a.slice(0,-1)}}return false}};   // quota full: drop the oldest ride
+const rec={on:false,r:null,fix:null,watch:null,timer:null,err:'',n:0,wl:null},r1=(v,d)=>v==null||!isFinite(v)?null:+v.toFixed(d);
+function recTick(){const s=bike.T.last,fr=!!s&&now()-s.t<=4,u=fr&&U(s),f=rec.fix&&Date.now()-rec.fix.t<=6000?rec.fix:null;
+ if(fr||f)rec.r.pts.push([Date.now(),f?r1(f.la,6):null,f?r1(f.lo,6):null,f?r1(f.ac,0):null,f?r1(f.al,1):null,u?r1(u.kmh,1):null,f?r1(f.gs,1):null,u?r1(u.w,0):null,bike.T.pct==null?null:bike.T.pct,u?r1(u.volts,2):null]);
+ if(++rec.n%10===0)sv('bird.ride.active',rec.r)}   // autosave so a crash or reload never loses the ride
+function recStart(){
+ if(rec.on)return;
+ rec.r={id:Date.now(),start:Date.now(),pts:[],bat0:bike.T.pct==null?null:bike.T.pct,bike:(bike.dev&&bike.dev.name)||''};rec.on=true;rec.fix=null;rec.err='';rec.n=0;
+ if(navigator.geolocation){try{rec.watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;rec.fix={t:Date.now(),la:c.latitude,lo:c.longitude,ac:c.accuracy,al:c.altitude,gs:c.speed==null?null:c.speed*3.6}},e=>{rec.err=e.message||'GPS error';bike.j('[RIDE] GPS: '+rec.err)},{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}catch(e){rec.err=e.message}}else rec.err='no GPS in this browser';
+ try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{rec.wl=l}).catch(()=>{})}catch(e){}
+ if(bike.ok&&!$('stm').checked){$('stm').checked=true;bike.setStream(true).catch(()=>{})}
+ if(!bike.ok)bike.j('[RIDE] bike not connected - recording GPS only');
+ rec.timer=setInterval(recTick,1000);bike.j('[RIDE] started');recUi()}
+function recStop(){
+ if(!rec.on)return;clearInterval(rec.timer);if(rec.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(rec.watch);try{rec.wl&&rec.wl.release()}catch(e){}
+ const r=rec.r;rec.on=false;rec.r=null;try{localStorage.removeItem('bird.ride.active')}catch(e){}
+ if(r.pts.length<2){bike.j('[RIDE] too short - nothing saved');recUi();return}
+ r.end=Date.now();r.bat1=bike.T.pct==null?null:bike.T.pct;r.name=tod(r.start)+' ride';
+ const all=rideStore.get();all.unshift(r);if(!rideStore.set(all.slice(0,30)))bike.j('[RIDE] could not save: storage full');
+ bike.j('[RIDE] saved '+r.pts.length+' points');recUi();tab('trips');openRide(r.id)}
+function recRecover(){try{const a=JSON.parse(localStorage.getItem('bird.ride.active'));if(a&&a.pts&&a.pts.length>1){a.end=a.pts[a.pts.length-1][0];a.name=tod(a.start)+' ride (recovered)';const all=rideStore.get();all.unshift(a);rideStore.set(all);bike.j('[RIDE] recovered an unfinished ride')}localStorage.removeItem('bird.ride.active')}catch(e){}}
+function recUi(){$('rec').className='recb'+(rec.on?' on':'');$('rect').textContent=rec.on?'End':'Start';
+ $('rt').textContent=rec.on?fmtDur((Date.now()-rec.r.start)/1000)+(rec.fix&&Date.now()-rec.fix.t<8000?'':' \u00b7 no GPS'):''}
+$('rec').onclick=()=>{if(rec.on){if(confirm('End this ride and save the report?'))recStop()}else recStart()};
+
+async function shareOut(title,text,fname,mime){
+ try{if(window.File&&navigator.canShare){const f=new File([text],fname,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:title});return}}}catch(e){if(e.name==='AbortError')return}
+ try{if(navigator.share){await navigator.share({title:title,text:text});return}}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(text);bike.j('[RIDE] '+title+' copied to the clipboard');return}catch(e){}
+ const t=$('rrep');if(t){t.style.display='block';t.value=text;t.select();bike.j('[RIDE] select all in the box and copy it')}}
+
+function renderTrips(){
+ const R=rideStore.get();$('trep').style.display='none';const el=$('tlist');el.style.display='block';
+ el.innerHTML=R.length?R.map(r=>{const S=summarize(r);if(!S.dur&&S.dur!==0)return'';
+  return'<div class="card rc" data-id="'+r.id+'"><div class="rh"><b>'+esc(fmtDay(S.start))+'</b><span>'+tod(S.start)+' \u00b7 '+fmtClock(S.start)+'</span></div><div class="rm"><div><b>'+(S.dist/1000).toFixed(1)+'</b><small>km</small></div><div><b>'+fmtDur(S.dur)+'</b><small>time</small></div><div><b>'+S.avg.toFixed(1)+'</b><small>avg km/h</small></div><div><b>'+(S.used!=null?S.used+'%':'--')+'</b><small>battery</small></div></div></div>'}).join(''):'<div class="card empty">No rides yet.<br>Tap <b>Start</b> on the Ride tab to record one.</div>';
+ el.querySelectorAll('.rc').forEach(c=>c.onclick=()=>openRide(+c.dataset.id))}
+
+function openRide(id){
+ const r=rideStore.get().find(x=>x.id===id);if(!r)return renderTrips();
+ const S=summarize(r),f1=(v,d)=>v==null?'--':v.toFixed(d==null?1:d),M=(v,l)=>'<div><b>'+v+'</b><span>'+l+'</span></div>';
+ $('tlist').style.display='none';const el=$('trep');el.style.display='block';
+ const tot=S.hist.reduce((a,x)=>a+x[1],0)||1,bars=S.hist.map(x=>'<div class="hb"><span>'+x[0]+'</span><div class="tr"><i style="width:'+(x[1]/tot*100).toFixed(1)+'%"></i></div><em>'+fmtDur(x[1])+'</em></div>').join('');
+ el.innerHTML='<button class="link" id="tback">\u2039 All rides</button>'+
+ '<div class="card"><h3>'+esc(fmtDay(S.start))+' \u00b7 '+tod(S.start)+'</h3><div class="rtt">'+fmtClock(S.start)+' \u2013 '+fmtClock(S.end)+'</div><div class="mg">'+
+  M(fmtDur(S.dur),'Duration')+M(fmtDur(S.moving),'Moving')+M(f1(S.dist/1000,2)+' km','Distance')+M(f1(S.avg)+' km/h','Avg moving')+M(f1(S.vmax)+' km/h','Top speed')+M(S.asc!=null?Math.round(S.asc)+' m':'--','Climb')+
+  M(S.bat0!=null?S.bat0+'% \u2192 '+S.bat1+'%':'--','Battery')+M(S.used!=null?S.used+'%':'--','Used')+M(f1(S.wh,1)+' Wh','Energy')+
+  M(S.whkm!=null?f1(S.whkm)+' Wh/km':'--','Efficiency')+M(Math.round(S.pk)+' W','Peak power')+M(Math.round(S.avgOn)+' W','Avg motor on')+
+  M(S.vmin!=null?f1(S.vmin)+'\u2013'+f1(S.vmx)+' V':'--','Voltage')+M(f1(S.rg,1)+' Wh','Regen')+M(String(S.gpsN),'GPS fixes')+
+ '</div><div class="note">Distance from '+S.distSrc+(S.gaps>30?' \u00b7 '+Math.round(S.gaps)+' s without data':'')+'</div></div>'+
+ '<div class="card"><div class="bar"><div class="seg" id="cby"><button class="on" data-c="kmh">Speed</button><button data-c="w">Power</button></div></div><canvas id="mapc"></canvas><div class="legend"><span id="lg0"></span><i id="lgb"></i><span id="lg1"></span></div></div>'+
+ '<div class="card"><h3>Time at speed</h3>'+bars+'</div><div class="card"><h3>Speed and battery</h3><canvas id="proc"></canvas></div>'+
+ '<div class="card"><div class="acts" style="margin-top:0"><button id="rgpx" class="pri">Share GPX</button><button id="rsum">Share summary</button><button id="rjson">Share data</button><button id="rdel">Delete</button></div><textarea id="rrep"></textarea></div>';
+ let stops=[];for(let i=0;i<=8;i++)stops.push(spColor(i/8)+' '+(i/8*100)+'%');$('lgb').style.background='linear-gradient(90deg,'+stops.join(',')+')';
+ let mode='kmh';const go=()=>{drawMap($('mapc'),r,mode);drawProfile($('proc'),r,S)};go();
+ el.querySelectorAll('#cby button').forEach(b=>b.onclick=()=>{mode=b.dataset.c;el.querySelectorAll('#cby button').forEach(x=>x.classList.toggle('on',x===b));drawMap($('mapc'),r,mode)});
+ $('tback').onclick=renderTrips;
+ $('rgpx').onclick=()=>shareOut(r.name+' GPX',gpxOf(r),'bird-ride-'+new Date(S.start).toISOString().slice(0,10)+'.gpx','application/gpx+xml');
+ $('rsum').onclick=()=>shareOut(r.name+' summary',summaryText(r,S),'bird-ride-summary.txt','text/plain');
+ $('rjson').onclick=()=>shareOut(r.name+' data',JSON.stringify(r),'bird-ride-'+r.id+'.json','application/json');
+ $('rdel').onclick=()=>{if(confirm('Delete this ride?')){rideStore.set(rideStore.get().filter(x=>x.id!==r.id));renderTrips()}};
+ window.scrollTo(0,0)}
+
+function setupCanvas(cv){const rc=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;if(!rc.width)return null;cv.width=rc.width*dp;cv.height=rc.height*dp;const x=cv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);x.clearRect(0,0,rc.width,rc.height);return{x:x,W:rc.width,H:rc.height}}
+function drawMap(cv,r,mode){
+ const c=setupCanvas(cv);if(!c)return;const x=c.x,W=c.W,H=c.H,F='-apple-system,sans-serif';
+ x.strokeStyle='rgba(255,255,255,.04)';x.lineWidth=1;for(let i=40;i<W;i+=40){x.beginPath();x.moveTo(i+.5,0);x.lineTo(i+.5,H);x.stroke()}for(let j=40;j<H;j+=40){x.beginPath();x.moveTo(0,j+.5);x.lineTo(W,j+.5);x.stroke()}
+ const G=(r.pts||[]).filter(p=>p[1]!=null&&(p[3]==null||p[3]<=50));
+ if(G.length<2){x.fillStyle='rgba(255,255,255,.45)';x.font='13px '+F;x.textAlign='center';x.fillText('No GPS track recorded for this ride',W/2,H/2);$('lg0').textContent='';$('lg1').textContent='';return}
+ const la0=G.reduce((a,p)=>a+p[1],0)/G.length,kx=Math.cos(la0*RAD);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ G.forEach(p=>{const X=p[2]*kx,Y=p[1];x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)});
+ const pad=30,s=Math.min((W-2*pad)/Math.max(x1-x0,1e-7),(H-2*pad)/Math.max(y1-y0,1e-7)),ox=(W-(x1-x0)*s)/2,oy=(H-(y1-y0)*s)/2,PX=p=>[ox+(p[2]*kx-x0)*s,oy+(y1-p[1])*s];
+ const val=p=>mode==='w'?(p[7]||0):pspeed(p),vs=G.map(val).sort((a,b)=>a-b),lo=mode==='w'?Math.min(0,vs[0]):0,hi=Math.max(mode==='w'?200:15,vs[Math.floor(vs.length*.97)]||1),col=p=>spColor((val(p)-lo)/(hi-lo));
+ x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=9;x.beginPath();G.forEach((p,i)=>{const q=PX(p);i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
+ x.lineWidth=5;for(let i=1;i<G.length;i++){const a=PX(G[i-1]),b=PX(G[i]);x.strokeStyle=col(G[i]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
+ const dot=(q,cl)=>{x.fillStyle='#fff';x.beginPath();x.arc(q[0],q[1],7.5,0,6.283);x.fill();x.fillStyle=cl;x.beginPath();x.arc(q[0],q[1],5,0,6.283);x.fill()};dot(PX(G[0]),'#4ade80');dot(PX(G[G.length-1]),'#f87171');
+ const mpp=111320/s,ns=[10,20,50,100,200,500,1000,2000,5000,10000,20000].find(m=>m/mpp>=50)||20000,len=ns/mpp;
+ x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=2;x.beginPath();x.moveTo(12,H-14);x.lineTo(12+len,H-14);x.moveTo(12,H-18);x.lineTo(12,H-10);x.moveTo(12+len,H-18);x.lineTo(12+len,H-10);x.stroke();
+ x.fillStyle='rgba(255,255,255,.7)';x.font='10px '+F;x.textAlign='left';x.fillText(ns>=1000?ns/1000+' km':ns+' m',12,H-22);x.textAlign='right';x.fillText('N \u2191',W-10,16);x.textAlign='left';x.fillStyle='#4ade80';x.fillText('\u25cf start',12,16);x.fillStyle='#f87171';x.fillText('\u25cf end',62,16);
+ $('lg0').textContent=lo.toFixed(0)+(mode==='w'?' W':' km/h');$('lg1').textContent=hi.toFixed(0)+(mode==='w'?' W':' km/h')+(vs[vs.length-1]>hi?'+':'')}
+function drawProfile(cv,r,S){
+ const c=setupCanvas(cv);if(!c)return;const x=c.x,W=c.W,H=c.H,P=r.pts||[],F='-apple-system,sans-serif';if(P.length<2)return;
+ const L=30,R=30,T0=8,B=18,ph=H-T0-B,t0=S.start,span=Math.max(1,S.end-S.start),X=t=>L+(t-t0)/span*(W-L-R),vm=Math.max(10,S.vmax*1.1),YS=v=>T0+ph-v/vm*ph,YB=v=>T0+ph-v/100*ph;
+ x.font='10px '+F;x.lineWidth=1;for(let i=0;i<=4;i++){const y=Math.round(T0+ph*i/4)+.5;x.strokeStyle='rgba(255,255,255,.07)';x.beginPath();x.moveTo(L,y);x.lineTo(W-R,y);x.stroke();
+  x.fillStyle='#a5b4fc';x.textAlign='right';x.fillText(Math.round(vm*(1-i/4)),L-5,y+3);x.fillStyle='#5eead4';x.textAlign='left';x.fillText(Math.round(100*(1-i/4))+'%',W-R+5,y+3)}
+ const g=x.createLinearGradient(0,T0,0,T0+ph);g.addColorStop(0,'rgba(165,180,252,.3)');g.addColorStop(1,'rgba(165,180,252,0)');
+ x.beginPath();x.moveTo(X(P[0][0]),YS(0));P.forEach(p=>x.lineTo(X(p[0]),YS(pspeed(p))));x.lineTo(X(P[P.length-1][0]),YS(0));x.closePath();x.fillStyle=g;x.fill();
+ x.beginPath();x.strokeStyle='#a5b4fc';x.lineWidth=1.5;x.lineJoin='round';P.forEach((p,i)=>i?x.lineTo(X(p[0]),YS(pspeed(p))):x.moveTo(X(p[0]),YS(pspeed(p))));x.stroke();
+ x.beginPath();x.strokeStyle='#5eead4';x.lineWidth=1.5;let st=false;P.forEach(p=>{if(p[8]==null)return;st?x.lineTo(X(p[0]),YB(p[8])):x.moveTo(X(p[0]),YB(p[8]));st=true});x.stroke();
+ x.fillStyle='rgba(255,255,255,.45)';x.textAlign='left';x.fillText(fmtClock(S.start),L,H-4);x.textAlign='center';x.fillText(fmtClock(S.start+span/2),(L+W-R)/2,H-4);x.textAlign='right';x.fillText(fmtClock(S.end),W-R,H-4)}
+
+function refresh(){recUi();badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
+setInterval(refresh,500);recRecover();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
 if(!navigator.bluetooth||!window.isSecureContext){const e=$('err');e.style.display='block';e.textContent=!navigator.bluetooth?'This browser has no Web Bluetooth. Open this page in Bluefy.':'Web Bluetooth needs HTTPS - host this page on an https:// address.'}
 draw();
 </script></body></html>
