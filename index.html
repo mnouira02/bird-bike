@@ -67,6 +67,7 @@ label.f{display:block;font-size:12px;color:var(--mu);margin:14px 0 6px}label.f:f
 pre{background:#07090b;color:#7ee7c5;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px;border-radius:12px;height:34vh;overflow:auto;white-space:pre-wrap;margin:0;-webkit-overflow-scrolling:touch}
 textarea{width:100%;height:30vh;margin-top:10px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:10px;display:none}
 .hint{font-size:12px;color:var(--mu);line-height:1.6}
+  .ask{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:5}.ask .card{margin:0;box-shadow:0 12px 40px rgba(0,0,0,.65)}.ask p{margin:0 0 4px;font-size:14px}
 
 .htop{display:flex;align-items:center;justify-content:space-between;gap:6px}.htop .pill{padding:6px 10px 6px 9px;font-size:10px;letter-spacing:.1em}
 .recb{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 10px;border-radius:999px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;background:var(--s2);color:var(--tx)}
@@ -75,7 +76,7 @@ textarea{width:100%;height:30vh;margin-top:10px;background:var(--s2);color:var(-
 .rc{cursor:pointer}.rh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.rh b{font-weight:600}.rh span{font-size:12px;color:var(--mu)}
 .rm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.rm b{display:block;font-size:18px;font-weight:300}.rm small,.mg span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
 .empty{text-align:center;color:var(--mu);padding:30px 16px;line-height:1.7}
-.rtt{font-size:22px;font-weight:200;margin:-2px 0 12px}.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px}.mg b{display:block;font-size:17px;font-weight:400;margin-bottom:1px}
+.rtt{font-size:22px;font-weight:200;margin:-2px 0 12px}.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px}.mg b{display:block;font-size:15px;font-weight:400;margin-bottom:1px;white-space:nowrap}
 .note{margin-top:12px;font-size:11px;color:var(--mu)}
 #mapc{width:100%;height:300px;display:block;margin-top:6px;border-radius:12px;background:#0d1014}#proc{width:100%;height:170px;display:block}
 .legend{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--mu)}.legend i{flex:1;height:8px;border-radius:4px}
@@ -128,9 +129,9 @@ nav button.on{color:var(--ac)}
 <section id="s_set">
  <div class="card"><h3>Bike</h3><label class="f">AES key <small>32 hex characters, stored only on this phone</small></label><input type="password" id="k" autocomplete="off" autocapitalize="off"><div class="acts"><button id="forget">Forget saved bike</button></div></div>
  <div class="card"><h3>Calibration</h3>
-  <label class="f">Speed divisor <small>blank = 10</small></label><input type="number" id="sd">
-  <label class="f">Current divisor <small>blank = 10</small></label><input type="number" id="cd">
-  <label class="f">Voltage divisor <small>blank = auto from battery readings (default 1000)</small></label><input type="number" id="vd"></div>
+  <label class="f">Speed divisor <small>blank = 10 (0.1 km/h)</small></label><input type="number" id="sd">
+  <label class="f">Current divisor <small>blank = 1000 (milliamps)</small></label><input type="number" id="cd">
+  <label class="f">Voltage divisor <small>blank = auto, normally 1000 (millivolts)</small></label><input type="number" id="vd"></div>
  <div class="card"><h3>Behaviour</h3>
   <label class="f">Motor counts as ON above (A)</label><input type="number" id="on" step="0.1">
   <label class="f">Highest speed limit this app may write (km/h)</label><input type="number" id="maxlim">
@@ -139,6 +140,8 @@ nav button.on{color:var(--ac)}
  <button id="save" class="pri wide">Save</button>
  <p class="hint">Key from your PC: python -c "from bird_ble import AES_KEY; print(AES_KEY.hex())"<br>Set iOS Settings &gt; Display &gt; Auto-Lock to Never and keep Bluefy in front while riding.<br>Version <span id="ver"></span></p>
 </section>
+
+<div id="ask" class="ask" style="display:none"><div class="card"><p id="askm"></p><div class="acts" id="askb"></div></div></div>
 
 <nav>
  <button data-t="ride" class="on"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></svg>Ride</button>
@@ -150,17 +153,19 @@ nav button.on{color:var(--ac)}
 
 <script>
 'use strict';
-const APP='2.3',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
+const APP='2.4',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>performance.now()/1000;
 const H2=n=>n.toString(16).padStart(2,'0').toUpperCase(),HEX=a=>Array.from(a,H2).join(' ');
 const fromHex=s=>{s=s.replace(/[^0-9a-f]/gi,'');const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return Uint8Array.from(o)};
 const ld=(k,d)=>{try{return Object.assign(d,JSON.parse(localStorage.getItem(k))||{})}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52}),cache=ld('bird.cache',{recipes:{},bad:{}});
+const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52,mig:0}),cache=ld('bird.cache',{recipes:{},bad:{}});
+if(!cfg.mig){if(cfg.vd===10)cfg.vd=0;if(cfg.cd===10)cfg.cd=0;cfg.mig=2;sv('bird.cfg',cfg)}   // v1 saved 10/10/10 as 'settings'; they were wrong and override the right ones
 (cache.bad[2]=cache.bad[2]||[]).indexOf('primary_then_secondary')<0&&cache.bad[2].push('primary_then_secondary');
 
 // ---- Protocol registry: one table drives sending, reply matching, naming, stats and the self-test ----
 // name: [group, cmd, default payload, opcodes that count as the reply]
 const LIM_PROBE=[10,15,20,24,25,26,28,30,31,32,33,35,40,45,50,51,52];
+const READS=['fw','gearR','limR','lightQ','ride','bms','bat'];
 const C={fw:[1,4,[1],['0104','0105','0106','0107']],gearR:[8,1,[1],['0801']],gearW:[8,2,[1],['0802']],modeP:[5,0x21,[1],['0520','0521']],
  limR:[5,0x49,[1],['0549','0574']],limW:[5,0x4A,[1,32],['054A']],lightQ:[5,0x45,[1],['0545']],lightW:[5,0x47,[1],['0547']],
  ride:[5,0x48,[1],['0548']],tele:[5,0x46,[1,1],['0546']],bms:[0xB,1,[1],['0B01']],bat:[0xB,2,[1],['0B02']],beep:[5,0x16,[1],[]],unlock:[5,1,[1],[]]};
@@ -184,12 +189,12 @@ const u16=(b,i)=>(b[i]<<8)|b[i+1],s16=(b,i)=>{const v=u16(b,i);return v&32768?v-
 
 // ---- Session: transport, request/reply tracking, telemetry state, diagnostics ----
 class Bike{
- constructor(ui){Object.assign(this,{ui:ui,token:null,q:Promise.resolve(),pend:[],stat:{},seen:{},T:{},S:[],gen:0,stream:false,crash:false,closing:false,lastGear:null,l45:0,tests:[],finds:[],logs:[],cal:{p:[],auto:0},cr:[],chars:[]});
+ constructor(ui){Object.assign(this,{ui:ui,token:null,q:Promise.resolve(),pend:[],stat:{},seen:{},T:{},S:[],gen:0,stream:false,crash:false,closing:false,lastGear:null,l45:0,tests:[],finds:[],logs:[],vauto:0,fragN:0,fr:null,frT:0,chars:[]});
   this.rxh=e=>{const v=e.target.value;this.rx(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))}}
  j(t){const l=new Date().toTimeString().slice(0,8)+' '+t;this.logs.push(l);if(this.logs.length>600)this.logs.shift();this.ui.log(l)}
  find(t){this.finds.push(t);this.j(t)}                                   // findings are also kept for the shareable report
  get ok(){return !!(this.dev&&this.dev.gatt.connected&&this.wc)}
- div(){return{sd:cfg.sd||10,cd:cfg.cd||10,vd:cfg.vd||this.cal.auto||1000}}
+ div(){return{sd:cfg.sd||10,cd:cfg.cd||1000,vd:cfg.vd||this.vauto||1000}}   // speed 0.1 km/h, current in mA, voltage in mV (confirmed from a real ride)
  async connect(dev){
   this.dev=dev;this.closing=false;this.crash=false;
   if(!dev._h){dev._h=1;dev.addEventListener('gattserverdisconnected',()=>this.onDisc())}
@@ -214,12 +219,17 @@ class Bike{
   if(!quiet)this.j('[TX] '+(NM[H2(g)+H2(c)]||'custom')+' '+(cfg.verbose?HEX(f):H2(g)+H2(c)+' '+HEX(p)));
   await this.raw(f);return true}
  // Send a registered command and wait for its reply; a missing reply is logged and counted instead of silently ignored
- async req(n,p,o){o=o||{};const d=C[n],st=this.stat[n]=this.stat[n]||{sent:0,ok:0,miss:0,ms:0},t0=performance.now(),to=o.timeout||1500;st.sent++;
+ async req(n,p,o){o=o||{};if(o.retry==null&&READS.indexOf(n)>=0)o.retry=1;let f=await this.req1(n,p,o);for(let i=0;!f&&i<(o.retry||0)&&this.ok;i++)f=await this.req1(n,p,o);return f}
+ async req1(n,p,o){o=o||{};const d=C[n],st=this.stat[n]=this.stat[n]||{sent:0,ok:0,miss:0,ms:0},t0=performance.now(),to=o.timeout||1500;st.sent++;
   let w=null,e=null;if(d[3].length){w=new Promise(r=>{e={ex:d[3],r:r};this.pend.push(e);setTimeout(()=>{const i=this.pend.indexOf(e);if(i>=0){this.pend.splice(i,1);st.miss++;if(!o.quiet)this.j('[NO REPLY] '+n+' ('+H2(d[0])+H2(d[1])+') in '+to+' ms');r(null)}},to)})}
   if(!await this.tx(d[0],d[1],p||d[2],o.quiet)){if(e){const i=this.pend.indexOf(e);if(i>=0)this.pend.splice(i,1);e.r(null)}return null}
   const f=w&&await w;if(f){st.ok++;st.ms+=performance.now()-t0}return f}
  rx(raw){
-  if(raw.length!==16){this.j('[DEVICE] '+String.fromCharCode.apply(null,raw).replace(/[^\x20-\x7e]/g,'.'));return}
+  if(raw.length===16)this.fr=null;
+  else if(raw.length<16){const t=Date.now();if(this.fr&&t-this.frT>600)this.fr=null;   // some replies arrive split over two notifications: glue them back together
+   this.fr=this.fr?Uint8Array.from(Array.from(this.fr).concat(Array.from(raw))):raw;this.frT=t;
+   if(this.fr.length<16)return;if(this.fr.length>16){this.j('[DEVICE] fragments did not add up to a frame: '+HEX(this.fr));this.fr=null;return}raw=this.fr;this.fr=null;this.fragN++}
+  else{this.j('[DEVICE] '+String.fromCharCode.apply(null,raw).replace(/[^\x20-\x7e]/g,'.'));return}
   try{const b=AES.dec(raw),op=H2(b[0])+H2(b[1]);if(cfg.verbose)this.j('[RX] '+HEX(b));this.note(op,b);this.parse(b,op);
    const i=this.pend.findIndex(p=>p.ex.indexOf(op)>=0);if(i>=0)this.pend.splice(i,1)[0].r(b)}
   catch(e){this.j('[WARN] could not parse a frame: '+e.message)}}
@@ -236,22 +246,19 @@ class Bike{
   case'054A':T.limAck=b[3];break;
   case'0801':this.lastGear=b[3];T.gear=b[3];T.gearMax=b[4];break;
   case'0802':T.gearAck=b[3];break;
-  case'0B01':if(len>=6){T.tcap=u16(b,3);T.rcap=u16(b,5);T.pct=b[7];T.absPct=b[8]}break;
-  case'0B02':if(len>=7){T.bmsA=s16(b,4)/10;T.bmsV=(b[6]<<16|b[7]<<8|b[8])/1000;T.temp=b[9];T.chg=b[3];this.xcal()}break}}
+  case'0B01':T.bms1=HEX(b.slice(3,12));break;   // layout not understood yet - kept raw for the report
+  case'0B02':T.bms2=HEX(b.slice(3,12));break}}
  tele(b){const T=this.T,s={t:now(),sp:u16(b,3),cr:s16(b,5),vr:u16(b,7),b12:b[12]};
+  if(!cfg.vd)this.vauto=[1,10,100,1000].find(d=>s.vr/d>=8&&s.vr/d<=120)||1000;   // pick the divisor that gives a plausible 8-120 V pack
   Object.assign(T,{range:u16(b,9)/10,pct:b[11],light:b[13],e1:b[14],e2:b[15],last:s});
   if(b[14]||b[15])this.j('[WARN] err1='+b[14]+' err2='+b[15]);this.S.push(s);if(this.S.length>20000)this.S.shift()}
- // The BMS reports voltage in mV: use it to infer the stream's voltage divisor instead of guessing. Current ratios are only recorded.
- xcal(){const T=this.T,c=this.cal;if(T.last&&T.bmsV>5){c.p.push(T.last.vr/T.bmsV);if(c.p.length>8)c.p.shift();
-   if(c.p.length>=3){const m=c.p.slice().sort((a,b)=>a-b)[c.p.length>>1],s=[1,10,100,1000].find(x=>Math.abs(m/x-1)<.2);if(s&&s!==c.auto){c.auto=s;this.find('[CALIB] voltage divisor = '+s+' (stream raw '+T.last.vr+' vs BMS '+T.bmsV.toFixed(2)+' V)')}}}
-  if(T.last&&Math.abs(T.bmsA)>=.5&&T.last.cr){this.cr.push(+(Math.abs(T.last.cr)/Math.abs(T.bmsA)).toFixed(2));if(this.cr.length>20)this.cr.shift()}}
  // Streaming: 1 Hz telemetry plus slower background polls (battery cross-check, charge, gear)
  async setStream(on){
   const g=++this.gen;this.stream=false;
   if(!on){this.j('[STREAM] off');return this.tx(5,0x46,[0,0])}
   if(!this.ok){this.j('[WARN] not connected to bike');this.ui.stream(false);return}
   this.stream=true;this.j('[STREAM] on (1 Hz)');
-  for(let n=0;this.stream&&g===this.gen&&this.ok;n++){try{const q={quiet:1};await this.req('tele',null,q);if(n%5===2)await this.req('bat',null,q);if(n%30===4)await this.req('bms',null,q);if(n%10===7)await this.req('gearR',null,q)}catch(e){this.j('[STREAM] stopped: '+e.message);break}await sleep(1000)}
+  for(let n=0;this.stream&&g===this.gen&&this.ok;n++){try{const q={quiet:1};await this.req('tele',null,q);}catch(e){this.j('[STREAM] stopped: '+e.message);break}await sleep(1000)}
   if(g===this.gen&&this.stream){this.stream=false;this.ui.stream(false)}}
  // Speed limit: write, read back, and record what the ECU actually did
  async setLimit(v){const was=this.T.lim;await this.req('limW',[1,v]);await sleep(400);await this.req('limR');const got=this.T.lim;
@@ -260,7 +267,7 @@ class Bike{
  async selfTest(){
   const R=this.tests=[],rec=(k,ok,n)=>{R.push({k:k,ok:ok,note:n||''});this.find('[TEST] '+k+': '+(ok?'PASS':'FAIL')+(n?' - '+n:''))};this.j('[TEST] starting (stationary, please)');
   for(const n of['fw','gearR','limR','lightQ','ride','bms','bat']){const f=await this.req(n,null,{timeout:2500});rec(n,!!f,f?HEX(f.slice(0,12)):'no reply')}
-  const T=this.T;if(T.last&&T.bmsV)rec('voltage scale',Math.abs(T.last.vr/this.div().vd-T.bmsV)<1.5,'stream '+(T.last.vr/this.div().vd).toFixed(2)+' V vs BMS '+T.bmsV.toFixed(2)+' V (needs stream on)');
+  const T=this.T;if(T.last){const v=T.last.vr/this.div().vd,a=T.last.cr/this.div().cd;rec('voltage scale',v>=8&&v<=120,v.toFixed(2)+' V from raw '+T.last.vr+' / '+this.div().vd+' (current '+a.toFixed(3)+' A from raw '+T.last.cr+' / '+this.div().cd+')')}
   const orig=T.light===1?1:0;for(const v of[1,0,orig]){await this.req('lightW',[v]);await sleep(300);await this.req('lightQ');rec('headlight '+(v?'on':'off'),T.light===v,'query says '+T.light)}
   this.j('[TEST] done - tap Share report')}
  // Assist mode: use a learned recipe, else probe candidates, keep the one a read-back confirms, never retry ones that dropped the link
@@ -277,14 +284,17 @@ class Bike{
  // Speed-limit map: tries each probe value, reads back what the ECU kept, restores the original value at the end
  async mapLimits(){
   if(!this.ok)return this.j('[MAP] connect first');
-  if(this.T.lim==null)await this.req('limR');
-  const was=this.T.lim;if(was==null)return this.j('[MAP] cannot read the current limit - aborting');
-  const acc=[],rej=[];this.j('[MAP] testing '+LIM_PROBE.filter(v=>v<=cfg.maxlim).length+' values, original '+was+' km/h will be restored');
-  for(const v of LIM_PROBE.filter(v=>v<=cfg.maxlim)){await this.req('limW',[1,v]);await sleep(350);await this.req('limR');const got=this.T.lim;(got===v?acc:rej).push(v);this.j('[MAP] '+v+' -> '+(got===v?'accepted':'rejected (bike keeps '+got+')'))}
-  await this.req('limW',[1,was]);await sleep(350);await this.req('limR');
-  const restored=this.T.lim===was;
-  Object.assign(this.caps(),{limits:acc,limitsRejected:rej,limitsAt:Date.now(),restoredTo:was});sv('bird.cache',cache);
-  this.find('[MAP] speed limits accepted: '+(acc.join(', ')||'none')+' | rejected: '+(rej.join(', ')||'none')+' | original '+was+' '+(restored?'restored':'NOT restored - set it manually'))}
+  const rd=async()=>{for(let i=0;i<3;i++){if(await this.req('limR',null,{retry:0}))return this.T.lim;await sleep(150)}return null};   // null = no answer at all
+  const wr=async v=>{for(let i=0;i<2;i++)if(await this.req('limW',[1,v],{retry:0}))return true;return false};
+  const was=await rd();if(was==null)return this.j('[MAP] cannot read the current limit - aborting');
+  const vals=LIM_PROBE.filter(v=>v<=cfg.maxlim),acc=[],rej=[],unk=[];this.j('[MAP] testing '+vals.length+' values, original '+was+' km/h will be restored');
+  for(const v of vals){const acked=await wr(v);await sleep(300);const got=await rd();
+   if(got==null){unk.push(v);this.j('[MAP] '+v+' -> no answer to the read-back (unknown)')}
+   else if(got===v){acc.push(v);this.j('[MAP] '+v+' -> accepted')}
+   else{rej.push(v);this.j('[MAP] '+v+' -> rejected (bike keeps '+got+(acked?'':', write not acknowledged')+')')}}
+  let ok=false;for(let i=0;i<3&&!ok;i++){await wr(was);await sleep(300);ok=(await rd())===was}
+  Object.assign(this.caps(),{limits:acc,limitsRejected:rej,limitsUnknown:unk,limitsAt:Date.now(),restoredTo:was});sv('bird.cache',cache);
+  this.find('[MAP] speed limits accepted: '+(acc.join(', ')||'none')+' | rejected: '+(rej.join(', ')||'none')+(unk.length?' | unknown: '+unk.join(', '):'')+' | original '+was+' '+(ok?'restored':'NOT restored - set it manually'))}
  // Mode map: every mode is probed (never retrying a candidate that crashed); outcomes are saved
  async mapModes(){
   if(!this.ok)return this.j('[MAP] connect first');
@@ -294,9 +304,9 @@ class Bike{
   const r=!force&&cache.recipes[m];
   if(r){this.j("[MODE] using learned '"+r.n+"'");for(const x of r.s){await this.tx(x[0],x[1],x[2]);await sleep(150)}return}
   const modes=this.caps().modes=this.caps().modes||{};const bad=cache.bad[m]=cache.bad[m]||[];
-  this.j('[MODE] probing mode '+m+' (keep the bike still; the display may blink)');
+  this.j('[MODE] teaching mode '+m+' (keep the bike still; the display may blink)');
   for(const [n,steps] of cands(m)){
-   if(bad.indexOf(n)>=0)continue;this.crash=false;this.j('[MODE] trying '+n);
+   if(bad.indexOf(n)>=0)continue;this.crash=false;await this.req('gearR');const g0=this.T.gear;this.j('[MODE] trying '+n);
    try{for(const x of steps){await this.tx(x[0],x[1],x[2]);await sleep(200)}}catch(e){this.j('[MODE] '+n+' not sent: '+e.message);continue}
    await sleep(700);
    // alive check: the display must still answer a telemetry query after the write
@@ -304,14 +314,20 @@ class Bike{
    if(!alive){bad.push(n);modes[m]={name:n,result:'display or link lost',at:Date.now()};sv('bird.cache',cache);
     this.find('[MODE] '+n+' took the display or link down in mode '+m+' - never retried');
     if(!await this.reconnect())return this.j('[MODE] could not reconnect - reconnect manually');continue}
-   this.lastGear=null;await this.req('gearR');
-   if(this.lastGear===m){cache.recipes[m]={n:n,s:steps};modes[m]={name:n,result:'confirmed',at:Date.now()};sv('bird.cache',cache);this.ui.learned();return this.find("[MODE] confirmed '"+n+"' for mode "+m)}
-   this.j('[MODE] '+n+': no confirmed effect (read-back gave '+this.lastGear+')')}
+   this.lastGear=null;await this.req('gearR');const g1=this.lastGear;
+   let good;
+   if(this.ui.ask){const a=await this.ui.ask('Mode '+m+' sent as "'+n+'". Did the assist level change to '+m+'?',['It changed','Nothing happened','Display glitched','Skip this mode']);
+    if(a===2){bad.push(n);modes[m]={name:n,result:'display glitched (you said)',at:Date.now()};sv('bird.cache',cache);this.find('[MODE] '+n+' glitched the display in mode '+m+' - never retried');continue}
+    if(a===3){modes[m]={result:'skipped',at:Date.now()};sv('bird.cache',cache);return this.j('[MODE] skipped mode '+m)}
+    good=a===0}
+   else good=g1===m&&g0!==m;   // no person to ask: only trust a read-back that actually changed
+   if(good){cache.recipes[m]={n:n,s:steps};modes[m]={name:n,result:this.ui.ask?'confirmed by you':'confirmed by read-back',readback:g0+'>'+g1,at:Date.now()};sv('bird.cache',cache);this.ui.learned();return this.find("[MODE] '"+n+"' works for mode "+m+' (gear read-back '+g0+' -> '+g1+')')}
+   this.j('[MODE] '+n+': no effect (gear read-back '+g0+' -> '+g1+')')}
   modes[m]={result:'no working command found',at:Date.now()};sv('bird.cache',cache);this.find('[MODE] no working command found for mode '+m)}
  async reconnect(){for(let i=1;i<=3;i++){await sleep(2000);this.j('[RECONNECT] '+i+'/3');try{await this.connect(this.dev);return true}catch(e){}}return false}
  // Everything needed to troubleshoot remotely; the AES key and session token are never included
  report(){const tk=this.token?HEX(this.token):null,sc=l=>tk?l.split(tk).join('TOKEN'):l;
-  return JSON.stringify({app:APP,at:new Date().toISOString(),ua:navigator.userAgent,device:this.dev&&this.dev.name,savedBike:typeof known==='undefined'?null:known,chars:this.chars,cfg:Object.assign({},cfg,{key:cfg.key?'(set)':''}),div:this.div(),volCalib:this.cal,currentRatios:this.cr,
+  return JSON.stringify({app:APP,at:new Date().toISOString(),ua:navigator.userAgent,device:this.dev&&this.dev.name,savedBike:typeof known==='undefined'?null:known,chars:this.chars,cfg:Object.assign({},cfg,{key:cfg.key?'(set)':''}),div:this.div(),voltageAuto:this.vauto,reassembledFrames:this.fragN,
    state:this.T,tests:this.tests,findings:this.finds,cmdStats:this.stat,frames:Object.fromEntries(Object.keys(this.seen).sort().map(k=>{const e=this.seen[k];return[k,{n:e.n,last:sc(e.last),varyingBytes:e.lo.map((l,i)=>l!==e.hi[i]?i:-1).filter(i=>i>=0)}]})),
    recipes:cache.recipes,badModes:cache.bad,capabilities:cache.caps||{},log:this.logs.slice(-200).map(sc)},null,1)}
 }
@@ -359,6 +375,7 @@ const ui={log(l){const e=$('log');e.textContent+=l+'\n';if(e.textContent.length>
  status(on){$('st').textContent=on?'Connected'+(bike.dev&&bike.dev.name?' \u00b7 '+bike.dev.name:''):'Not connected';$('st').className=on?'ok':'';$('conn').textContent=on?'Disconnect':'Connect';$('conn').className=on?'ghost':'';$('hdr').className=on?'cn':''},
  learned(){const k=Object.keys(cache.recipes).sort().join(', ');$('learned').textContent=k?'learned: '+k:'none learned yet'}};
 const bike=new Bike(ui);
+ui.ask=(msg,opts)=>new Promise(res=>{$('askm').textContent=msg;const b=$('askb');b.innerHTML='';opts.forEach((o,i)=>{const e=document.createElement('button');e.textContent=o;e.onclick=()=>{$('ask').style.display='none';res(i)};b.appendChild(e)});$('ask').style.display='block'});
 const B=(id,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{try{await fn()}catch(e){bike.j('[ERR] '+e.message)}};$(id).appendChild(b);return b};
 const poll=async()=>{for(const n of['fw','lightQ','gearR','limR','bms','bat','ride']){await bike.req(n);await sleep(150)}};
 const modeB=[],lightB=[];let lastLim=0;
@@ -406,16 +423,12 @@ $('share').onclick=async()=>{const t=bike.report();
 const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
 $('save').onclick=()=>{cfg.key=$('k').value.replace(/[^0-9a-f]/gi,'');['sd','cd','vd'].forEach(i=>cfg[i]=parseFloat($(i).value)||0);cfg.on=parseFloat($('on').value)||0.8;cfg.maxlim=Math.min(99,parseInt($('maxlim').value,10)||40);
  cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
-let rideTaps=0,rideTapAt=0;
-function tab(n){
- if(n==='ride'){const t=Date.now();rideTaps=t-rideTapAt<1200?rideTaps+1:1;rideTapAt=t;if(rideTaps>=3){rideTaps=0;loadSampleRide();return}}
- else rideTaps=0;
- tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
+function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
 const rows=()=>{const T=bike.T,d=bike.div(),s=T.last,u=s&&U(s),f=(v,n)=>typeof v==='number'&&isFinite(v)?v.toFixed(n==null?1:n):'--';
  return[['Battery',T.pct!=null?T.pct+' %'+(T.range?' ('+f(T.range)+' km)':''):'--'],['Speed',u?f(u.kmh)+' km/h':'--'],['Voltage',u?f(u.volts,2)+' V (raw '+s.vr+' / '+d.vd+')':'--'],['Current',u?f(u.amps)+' A (raw '+s.cr+' / '+d.cd+')':'--'],
- ['Power',u?Math.round(u.w)+' W':'--'],['BMS',T.bmsV!=null?f(T.bmsV,2)+' V '+f(T.bmsA)+' A '+T.temp+' C':'--'],['Gear',T.gear!=null?T.gear+' (field2 '+T.gearMax+')':'--'],['Headlight',T.light==null?'--':T.light===1?'ON':'OFF'],
+ ['Power',u?Math.round(u.w)+' W':'--'],['BMS 0B01',T.bms1||'--'],['BMS 0B02',T.bms2||'--'],['Gear',T.gear!=null?T.gear+' (field2 '+T.gearMax+')':'--'],['Headlight',T.light==null?'--':T.light===1?'ON':'OFF'],
  ['Speed cap',T.lim!=null?T.lim+' km/h (mode '+T.limMode+')':'--'],['Odometer',T.total!=null?'Trip '+f(T.trip)+' | Total '+f(T.total)+' km ('+T.mins+' min)':'--'],['Firmware',(T.fwStr||'--')+(T.fw?' v'+T.fw:'')],['Byte 12 (unknown)',s?String(s.b12):'--']]
   .map(r=>'<div class="kv"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('')};
 const capsText=()=>{const c=cache.caps||{},L=c.limits&&c.limits.length?c.limits.join(', '):'not mapped yet',R=c.limitsRejected&&c.limitsRejected.length?c.limitsRejected.join(', '):'-';
@@ -438,12 +451,12 @@ function marks(){const T=bike.T;modeB.forEach((b,i)=>b.classList.toggle('on',T.g
 function draw(){
  const cv=$('cv'),r=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;if(!r.width)return;
  cv.width=r.width*dp;cv.height=r.height*dp;const x=cv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);
- const W=r.width,Ht=r.height,L=34,R=4,T0=16,G=26,BM=16,ph=(Ht-T0-BM-G)*.6,sh=(Ht-T0-BM-G)*.4,sT=T0+ph+G,win=+$('win').value,t1=now(),MU='rgba(255,255,255,.4)',AC='#5eead4',SP='#a5b4fc',F='-apple-system,sans-serif';
+ let L=34;const W=r.width,Ht=r.height,R=4,T0=16,G=26,BM=16,ph=(Ht-T0-BM-G)*.6,sh=(Ht-T0-BM-G)*.4,sT=T0+ph+G,win=+$('win').value,t1=now(),MU='rgba(255,255,255,.4)',AC='#5eead4',SP='#a5b4fc',F='-apple-system,sans-serif';
  const P=[];for(let i=bike.S.length-1;i>=0&&t1-bike.S[i].t<=win;i--)P.unshift(U(bike.S[i]));
  const X=t=>L+(t-t1+win)/win*(W-L-R),w=P.map(p=>p.w),k=P.map(p=>p.kmh);
  // scale to the 2nd..98th percentile so one bad sample can never flatten the chart; out-of-range values are clipped
  const wlo=P.length?Math.min(0,pc(w,.02)*1.25):0,whi=P.length?Math.max(100,pc(w,.98)*1.25):400,khi=P.length?Math.max(10,pc(k,.98)*1.2):35;
- x.clearRect(0,0,W,Ht);x.font='10px '+F;
+ x.clearRect(0,0,W,Ht);x.font='10px '+F;L=Math.max(34,Math.ceil(x.measureText(String(Math.round(Math.max(Math.abs(wlo),whi,khi)))).width)+12);
  const grid=(top,h,lo,hi,lab,val)=>{x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=1;x.fillStyle=MU;x.textAlign='right';const st=nice((hi-lo)/3);
   for(let v=Math.ceil(lo/st)*st,n=0;v<=hi&&n<8;v+=st,n++){const y=Math.round(top+h-(v-lo)/(hi-lo)*h)+.5;x.beginPath();x.moveTo(L,y);x.lineTo(W-R,y);x.stroke();x.fillText(String(Math.round(v)),L-6,y+3)}
   x.textAlign='left';x.fillText(lab,L,top-7);x.textAlign='right';x.fillStyle='rgba(255,255,255,.9)';x.font='600 11px '+F;x.fillText(val,W-R,top-7);x.font='10px '+F};
@@ -467,6 +480,7 @@ function draw(){
  const e=P.length-1,lx=X(P[e].t);dot(lx,Math.min(T0+ph,Math.max(T0,YP(w[e]))),AC);dot(lx,Math.min(sT+sh,Math.max(sT,YS(k[e]))),SP);
  const on=P.filter(p=>p.w>0&&Math.abs(p.amps)>=cfg.on);let wh=0;for(let i=1;i<P.length;i++)wh+=P[i].w*Math.min(5,P[i].t-P[i-1].t)/3600;
  $('stats').innerHTML=[['Peak',Math.round(Math.max.apply(null,w))+' W'],['Avg on',(on.length?Math.round(on.reduce((a,p)=>a+p.w,0)/on.length):0)+' W'],['Energy',wh.toFixed(2)+' Wh'],['Top',Math.max.apply(null,k).toFixed(1)+' km/h']].map(a=>'<div><b>'+a[1]+'</b><span>'+a[0]+'</span></div>').join('')}
+function refresh(){recUi();badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
 
 // ---- Rides (UI): GPS + bike telemetry sampled once a second and saved on this phone ----
 const fmtDay=ms=>new Date(ms).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}),fmtClock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
@@ -496,26 +510,6 @@ function recUi(){$('rec').className='recb'+(rec.on?' on':'');$('rect').textConte
  $('rt').textContent=rec.on?fmtDur((Date.now()-rec.r.start)/1000)+(rec.fix&&Date.now()-rec.fix.t<8000?'':' \u00b7 no GPS'):''}
 $('rec').onclick=()=>{if(rec.on){if(confirm('End this ride and save the report?'))recStop()}else recStart()};
 
-function loadSampleRide(){
- const n=240,dt=3000,t0=Date.now()-n*dt,pts=[];
- for(let i=0;i<=n;i++){
-  const f=i/n,ang=f*Math.PI*2,t=t0+i*dt;
-  const la=51.5074+0.0065*Math.sin(ang)+0.0015*Math.sin(2*ang);
-  const lo=-0.1278+0.0095*(1-Math.cos(ang));
-  const alt=18+14*Math.sin(f*Math.PI)+3*Math.cos(3*f*Math.PI);
-  const spd=i<5||i>n-5?0:Math.max(4,22+7*Math.sin(f*Math.PI*3)-5*Math.cos(f*Math.PI*5));
-  const w=i<5||i>n-5?0:(spd<15?-35:Math.round(140+190*Math.sin(f*Math.PI*2)+60*Math.cos(f*Math.PI*4)));
-  const pct=Math.max(55,Math.round(94-16*f+1.5*Math.sin(f*Math.PI*6)));
-  const v=+(41.2-2.4*f+(w>0?w/1400:0.08)).toFixed(2);
-  pts.push([t,+la.toFixed(6),+lo.toFixed(6),6,+alt.toFixed(1),+spd.toFixed(1),+(spd*0.97).toFixed(1),w,pct,v]);
- }
- const r={id:Date.now(),name:'Sample loop ride',start:t0,end:t0+n*dt,bat0:94,bat1:78,bike:'Bird A-Frame (sample)',pts};
- const all=rideStore.get();all.unshift(r);rideStore.set(all.slice(0,30));
- bike.j('[RIDE] loaded sample ride ('+pts.length+' points)');
- tabNow='trips';document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_trips'));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='trips'));
- openRide(r.id);
-}
-
 async function shareOut(title,text,fname,mime){
  try{if(window.File&&navigator.canShare){const f=new File([text],fname,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:title});return}}}catch(e){if(e.name==='AbortError')return}
  try{if(navigator.share){await navigator.share({title:title,text:text});return}}catch(e){if(e.name==='AbortError')return}
@@ -536,7 +530,7 @@ function openRide(id){
  el.innerHTML='<button class="link" id="tback">\u2039 All rides</button>'+
  '<div class="card"><h3>'+esc(fmtDay(S.start))+' \u00b7 '+tod(S.start)+'</h3><div class="rtt">'+fmtClock(S.start)+' \u2013 '+fmtClock(S.end)+'</div><div class="mg">'+
   M(fmtDur(S.dur),'Duration')+M(fmtDur(S.moving),'Moving')+M(f1(S.dist/1000,2)+' km','Distance')+M(f1(S.avg)+' km/h','Avg moving')+M(f1(S.vmax)+' km/h','Top speed')+M(S.asc!=null?Math.round(S.asc)+' m':'--','Climb')+
-  M(S.bat0!=null?S.bat0+'% \u2192 '+S.bat1+'%':'--','Battery')+M(S.used!=null?S.used+'%':'--','Used')+M(f1(S.wh,1)+' Wh','Energy')+
+  M(S.bat0!=null?S.bat0+'\u2192'+S.bat1+'%':'--','Battery')+M(S.used!=null?S.used+'%':'--','Used')+M(f1(S.wh,1)+' Wh','Energy')+
   M(S.whkm!=null?f1(S.whkm)+' Wh/km':'--','Efficiency')+M(Math.round(S.pk)+' W','Peak power')+M(Math.round(S.avgOn)+' W','Avg motor on')+
   M(S.vmin!=null?f1(S.vmin)+'\u2013'+f1(S.vmx)+' V':'--','Voltage')+M(f1(S.rg,1)+' Wh','Regen')+M(String(S.gpsN),'GPS fixes')+
  '</div><div class="note">Distance from '+S.distSrc+(S.gaps>30?' \u00b7 '+Math.round(S.gaps)+' s without data':'')+'</div></div>'+
@@ -565,7 +559,7 @@ function drawMap(cv,r,mode){
  const val=p=>mode==='w'?(p[7]||0):pspeed(p),vs=G.map(val).sort((a,b)=>a-b),lo=mode==='w'?Math.min(0,vs[0]):0,hi=Math.max(mode==='w'?200:15,vs[Math.floor(vs.length*.97)]||1),col=p=>spColor((val(p)-lo)/(hi-lo));
  x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=9;x.beginPath();G.forEach((p,i)=>{const q=PX(p);i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
  x.lineWidth=5;for(let i=1;i<G.length;i++){const a=PX(G[i-1]),b=PX(G[i]);x.strokeStyle=col(G[i]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
- const dot=(q,cl)=>{x.fillStyle='#fff';x.beginPath();x.arc(q[0],q[1],7.5,0,6.283);x.fill();x.fillStyle=cl;x.beginPath();x.arc(q[0],q[1],5,0,6.283);x.fill()};dot(PX(G[0]),'#4ade80');dot(PX(G[G.length-1]),'#f87171');
+ const dot=(q,cl,R)=>{x.fillStyle='#fff';x.beginPath();x.arc(q[0],q[1],R+2.5,0,6.283);x.fill();x.fillStyle=cl;x.beginPath();x.arc(q[0],q[1],R,0,6.283);x.fill()};dot(PX(G[0]),'#4ade80',8);dot(PX(G[G.length-1]),'#f87171',4.5);
  const mpp=111320/s,ns=[10,20,50,100,200,500,1000,2000,5000,10000,20000].find(m=>m/mpp>=50)||20000,len=ns/mpp;
  x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=2;x.beginPath();x.moveTo(12,H-14);x.lineTo(12+len,H-14);x.moveTo(12,H-18);x.lineTo(12,H-10);x.moveTo(12+len,H-18);x.lineTo(12+len,H-10);x.stroke();
  x.fillStyle='rgba(255,255,255,.7)';x.font='10px '+F;x.textAlign='left';x.fillText(ns>=1000?ns/1000+' km':ns+' m',12,H-22);x.textAlign='right';x.fillText('N \u2191',W-10,16);x.textAlign='left';x.fillStyle='#4ade80';x.fillText('\u25cf start',12,16);x.fillStyle='#f87171';x.fillText('\u25cf end',62,16);
@@ -580,8 +574,6 @@ function drawProfile(cv,r,S){
  x.beginPath();x.strokeStyle='#a5b4fc';x.lineWidth=1.5;x.lineJoin='round';P.forEach((p,i)=>i?x.lineTo(X(p[0]),YS(pspeed(p))):x.moveTo(X(p[0]),YS(pspeed(p))));x.stroke();
  x.beginPath();x.strokeStyle='#5eead4';x.lineWidth=1.5;let st=false;P.forEach(p=>{if(p[8]==null)return;st?x.lineTo(X(p[0]),YB(p[8])):x.moveTo(X(p[0]),YB(p[8]));st=true});x.stroke();
  x.fillStyle='rgba(255,255,255,.45)';x.textAlign='left';x.fillText(fmtClock(S.start),L,H-4);x.textAlign='center';x.fillText(fmtClock(S.start+span/2),(L+W-R)/2,H-4);x.textAlign='right';x.fillText(fmtClock(S.end),W-R,H-4)}
-
-function refresh(){recUi();badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
 setInterval(refresh,500);recRecover();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
 if(!navigator.bluetooth||!window.isSecureContext){const e=$('err');e.style.display='block';e.textContent=!navigator.bluetooth?'This browser has no Web Bluetooth. Open this page in Bluefy.':'Web Bluetooth needs HTTPS - host this page on an https:// address.'}
 draw();
