@@ -406,7 +406,11 @@ $('share').onclick=async()=>{const t=bike.report();
 const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
 $('save').onclick=()=>{cfg.key=$('k').value.replace(/[^0-9a-f]/gi,'');['sd','cd','vd'].forEach(i=>cfg[i]=parseFloat($(i).value)||0);cfg.on=parseFloat($('on').value)||0.8;cfg.maxlim=Math.min(99,parseInt($('maxlim').value,10)||40);
  cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
-function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
+let rideTaps=0,rideTapAt=0;
+function tab(n){
+ if(n==='ride'){const t=Date.now();rideTaps=t-rideTapAt<1200?rideTaps+1:1;rideTapAt=t;if(rideTaps>=3){rideTaps=0;loadSampleRide();return}}
+ else rideTaps=0;
+ tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
 const rows=()=>{const T=bike.T,d=bike.div(),s=T.last,u=s&&U(s),f=(v,n)=>typeof v==='number'&&isFinite(v)?v.toFixed(n==null?1:n):'--';
@@ -491,6 +495,26 @@ function recRecover(){try{const a=JSON.parse(localStorage.getItem('bird.ride.act
 function recUi(){$('rec').className='recb'+(rec.on?' on':'');$('rect').textContent=rec.on?'End':'Start';
  $('rt').textContent=rec.on?fmtDur((Date.now()-rec.r.start)/1000)+(rec.fix&&Date.now()-rec.fix.t<8000?'':' \u00b7 no GPS'):''}
 $('rec').onclick=()=>{if(rec.on){if(confirm('End this ride and save the report?'))recStop()}else recStart()};
+
+function loadSampleRide(){
+ const n=240,dt=3000,t0=Date.now()-n*dt,pts=[];
+ for(let i=0;i<=n;i++){
+  const f=i/n,ang=f*Math.PI*2,t=t0+i*dt;
+  const la=51.5074+0.0065*Math.sin(ang)+0.0015*Math.sin(2*ang);
+  const lo=-0.1278+0.0095*(1-Math.cos(ang));
+  const alt=18+14*Math.sin(f*Math.PI)+3*Math.cos(3*f*Math.PI);
+  const spd=i<5||i>n-5?0:Math.max(4,22+7*Math.sin(f*Math.PI*3)-5*Math.cos(f*Math.PI*5));
+  const w=i<5||i>n-5?0:(spd<15?-35:Math.round(140+190*Math.sin(f*Math.PI*2)+60*Math.cos(f*Math.PI*4)));
+  const pct=Math.max(55,Math.round(94-16*f+1.5*Math.sin(f*Math.PI*6)));
+  const v=+(41.2-2.4*f+(w>0?w/1400:0.08)).toFixed(2);
+  pts.push([t,+la.toFixed(6),+lo.toFixed(6),6,+alt.toFixed(1),+spd.toFixed(1),+(spd*0.97).toFixed(1),w,pct,v]);
+ }
+ const r={id:Date.now(),name:'Sample loop ride',start:t0,end:t0+n*dt,bat0:94,bat1:78,bike:'Bird A-Frame (sample)',pts};
+ const all=rideStore.get();all.unshift(r);rideStore.set(all.slice(0,30));
+ bike.j('[RIDE] loaded sample ride ('+pts.length+' points)');
+ tabNow='trips';document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_trips'));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='trips'));
+ openRide(r.id);
+}
 
 async function shareOut(title,text,fname,mime){
  try{if(window.File&&navigator.canShare){const f=new File([text],fname,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:title});return}}}catch(e){if(e.name==='AbortError')return}
