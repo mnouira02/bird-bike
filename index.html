@@ -83,6 +83,12 @@ textarea{width:100%;height:30vh;margin-top:10px;background:var(--s2);color:var(-
 .hb{display:grid;grid-template-columns:58px 1fr 52px;align-items:center;gap:8px;padding:5px 0;font-size:12px}.hb span{color:var(--mu)}.hb em{font-style:normal;text-align:right}
 .tr{height:8px;border-radius:4px;background:var(--s2);overflow:hidden}.tr i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#38bdf8,#5eead4)}
 nav button{font-size:9.5px}
+.slide{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:var(--s2);border-radius:14px;padding:3px}
+.slide i{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:11px;background:var(--s3);transition:transform .3s cubic-bezier(.3,.8,.2,1),background .3s,opacity .3s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.slide i.none{opacity:0}.slide i.auto{background:rgba(94,234,212,.22)}.slide i.on{background:rgba(251,191,36,.26)}
+.slide button{position:relative;background:transparent;border-radius:11px;padding:11px 0;color:var(--mu);font-weight:500}.slide button:active{background:transparent}
+.slide button.on{color:var(--tx)}.slide button[data-m=auto].on{color:var(--ac)}.slide button[data-m=on].on{color:var(--wa)}
+.hlmsg{margin-top:10px;font-size:12px;color:var(--mu);line-height:1.5;min-height:18px}#hlst{font-weight:500}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:rgba(12,15,19,.78);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--ln);transition:opacity .4s}
 nav button{flex:1;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;letter-spacing:.08em;color:var(--mu);padding:6px 0}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -113,7 +119,7 @@ nav button.on{color:var(--ac)}
 
 <section id="s_ctl">
  <div class="card"><h3>Bike</h3><div id="tele"></div><div class="acts" id="c0"></div></div>
- <div class="card"><h3>Headlight</h3><div class="seg" id="c1"></div></div>
+ <div class="card"><h3>Headlight <span id="hlst"></span></h3><div class="slide" id="hl"><i id="hlt" class="none"></i><button data-m="off">Off</button><button data-m="auto">Auto</button><button data-m="on">On</button></div><div class="hlmsg" id="hlmsg"></div></div>
  <div class="card"><h3>Assist mode <span id="learned"></span></h3><div class="seg" id="c2"></div><div class="acts" id="c2b"></div></div>
  <div class="card"><h3>Speed limit <small id="limhint"></small></h3><div class="step"><button id="sm">&minus;</button><input id="sl" type="number" inputmode="numeric" min="10" value="32"><button id="sp">+</button><small>km/h</small></div><div class="acts" id="c3"></div></div>
  <details class="card"><summary>Advanced</summary><div class="acts" id="c4" style="margin-top:0"></div><h3 style="margin:16px 0 8px">Custom command <small>token added automatically</small></h3><div class="cmd"><input id="cg" value="05"><input id="cc" value="47"><input id="cp" value="01"><span id="c5"></span></div></details>
@@ -139,6 +145,8 @@ nav button.on{color:var(--ac)}
   <label class="sw line"><span>Verbose log</span><input type="checkbox" id="vb"><i></i></label>
   <label class="sw line"><span>Street map behind rides</span><input type="checkbox" id="tiles"><i></i></label>
   <label class="f">Map tile address <small>uses {z} {x} {y}; default OpenStreetMap</small></label><input type="text" id="tileUrl" autocapitalize="off">
+  <label class="sw line"><span>Camera as light meter <small>(experimental)</small></span><input type="checkbox" id="cam"><i></i></label>
+  <label class="f">Camera brightness: dark below / bright above <small>0-255</small></label><div class="cmd"><input type="number" id="camDark" style="width:50%"><input type="number" id="camBright" style="width:50%"></div>
   <label class="sw line"><span>Advanced mode commands <small>(one may crash the display)</small></span><input type="checkbox" id="adv"><i></i></label></div>
  <button id="save" class="pri wide">Save</button>
  <p class="hint">Key from your PC: python -c "from bird_ble import AES_KEY; print(AES_KEY.hex())"<br>Set iOS Settings &gt; Display &gt; Auto-Lock to Never and keep Bluefy in front while riding.<br>Version <span id="ver"></span></p>
@@ -156,12 +164,12 @@ nav button.on{color:var(--ac)}
 
 <script>
 'use strict';
-const APP='2.5',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
+const APP='2.6',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>performance.now()/1000;
 const H2=n=>n.toString(16).padStart(2,'0').toUpperCase(),HEX=a=>Array.from(a,H2).join(' ');
 const fromHex=s=>{s=s.replace(/[^0-9a-f]/gi,'');const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return Uint8Array.from(o)};
 const ld=(k,d)=>{try{return Object.assign(d,JSON.parse(localStorage.getItem(k))||{})}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52,mig:0,adv:0,tiles:1,tileUrl:'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}),cache=ld('bird.cache',{recipes:{},bad:{}});
+const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52,mig:0,adv:0,tiles:1,tileUrl:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',lmode:'',cam:0,camDark:40,camBright:75}),cache=ld('bird.cache',{recipes:{},bad:{}});
 if((cfg.mig||0)<3){if(cfg.vd===10)cfg.vd=0;if(cfg.cd===10)cfg.cd=0;cfg.mig=3;sv('bird.cfg',cfg)}   // v1 saved 10/10/10 as 'settings'; they were wrong and override the right ones
 (cache.bad[2]=cache.bad[2]||[]).indexOf('primary_then_secondary')<0&&cache.bad[2].push('primary_then_secondary');
 
@@ -332,12 +340,15 @@ class Bike{
    if(good){cache.recipes[m]={n:n,s:steps};modes[m]={name:n,result:this.ui.ask?'confirmed by you':'confirmed by read-back',readback:g0+'>'+g1,at:Date.now()};sv('bird.cache',cache);this.ui.learned();return this.find("[MODE] '"+n+"' works for mode "+m+' (gear read-back '+g0+' -> '+g1+')')}
    this.j('[MODE] '+n+': no effect (gear read-back '+g0+' -> '+g1+')')}
   modes[m]={result:'no working command found',at:Date.now()};sv('bird.cache',cache);this.find('[MODE] no working command found for mode '+m)}
+ async setLight(on,why){const v=on?1:0;this.lightCmd={v:v,t:Date.now()};let ok=false;   // write, then confirm from the bike itself (up to 3 tries)
+  for(let i=0;i<3&&!ok;i++){if(!await this.req('lightW',[v],{retry:0}))continue;await sleep(350);await this.req('lightQ',null,{retry:0});ok=this.T.light===v}
+  this.lightCmd.t=Date.now();this.j('[LIGHT] '+(on?'ON':'OFF')+(why?' - '+why:'')+(ok?'':' (the bike did not confirm)'));return ok}
  async reconnect(){for(let i=1;i<=3;i++){await sleep(2000);this.j('[RECONNECT] '+i+'/3');try{await this.connect(this.dev);return true}catch(e){}}return false}
  // Everything needed to troubleshoot remotely; the AES key and session token are never included
  report(){const tk=this.token?HEX(this.token):null,sc=l=>tk?l.split(tk).join('TOKEN'):l;
   return JSON.stringify({app:APP,at:new Date().toISOString(),ua:navigator.userAgent,device:this.dev&&this.dev.name,savedBike:typeof known==='undefined'?null:known,chars:this.chars,cfg:Object.assign({},cfg,{key:cfg.key?'(set)':''}),div:this.div(),voltageAuto:this.vauto,reassembledFrames:this.fragN,
    state:this.T,tests:this.tests,findings:this.finds,cmdStats:this.stat,frames:Object.fromEntries(Object.keys(this.seen).sort().map(k=>{const e=this.seen[k];return[k,{n:e.n,last:sc(e.last),varyingBytes:e.lo.map((l,i)=>l!==e.hi[i]?i:-1).filter(i=>i>=0)}]})),
-   recipes:cache.recipes,badModes:cache.bad,capabilities:cache.caps||{},log:this.logs.slice(-200).map(sc)},null,1)}
+   recipes:cache.recipes,badModes:cache.bad,capabilities:cache.caps||{},autoLight:(typeof autoReport==='function'?autoReport():null),log:this.logs.slice(-200).map(sc)},null,1)}
 }
 // ---- Rides: pure helpers (no DOM) ----
 const RAD=Math.PI/180,BANDS=[['Stopped',-1,1.5],['1.5-10',1.5,10],['10-20',10,20],['20-25',20,25],['25-32',25,32],['32+',32,999]];
@@ -383,6 +394,60 @@ function summaryText(r,S){const f=(v,d)=>v==null?'--':v.toFixed(d);
  return [r.name+' - '+new Date(S.start).toLocaleString(),'Duration '+fmtDur(S.dur)+' (moving '+fmtDur(S.moving)+')','Distance '+f(S.dist/1000,2)+' km ('+S.distSrc+')','Average moving '+f(S.avg,1)+' km/h, top '+f(S.vmax,1)+' km/h',
   'Battery '+(S.bat0!=null?S.bat0+'% -> '+S.bat1+'% (used '+S.used+'%)':'--'),'Energy '+fmtE(S.wh)+(S.whkm!=null?' ('+f(S.whkm,1)+' Wh/km)':'')+', regen '+fmtE(S.rg),'Peak power '+fmtP(S.pk)+', average with motor on '+fmtP(S.avgOn),
   'Voltage '+(S.vmin!=null?f(S.vmin,1)+'-'+f(S.vmx,1)+' V':'--'),'Climb '+(S.asc!=null?Math.round(S.asc)+' m':'--')].join('\n')}
+// ---- Auto headlight: sun position (+ optional light meter) ----
+// Solar elevation in degrees (NOAA low-precision formulas, good to about 0.1 degree)
+function sunElev(ms,lat,lon){
+ const jd=ms/86400000+2440587.5,T=(jd-2451545)/36525,L0=(280.46646+T*(36000.76983+T*0.0003032))%360,M=357.52911+T*(35999.05029-0.0001537*T),e=0.016708634-T*(0.000042037+0.0000001267*T),Mr=M*RAD;
+ const C=Math.sin(Mr)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*Mr)*(0.019993-0.000101*T)+Math.sin(3*Mr)*0.000289,om=125.04-1934.136*T,lam=L0+C-0.00569-0.00478*Math.sin(om*RAD);
+ const eps=23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60+0.00256*Math.cos(om*RAD),decl=Math.asin(Math.sin(eps*RAD)*Math.sin(lam*RAD)),y=Math.pow(Math.tan(eps*RAD/2),2);
+ const eqt=4/RAD*(y*Math.sin(2*L0*RAD)-2*e*Math.sin(Mr)+4*e*y*Math.sin(Mr)*Math.cos(2*L0*RAD)-0.5*y*y*Math.sin(4*L0*RAD)-1.25*e*e*Math.sin(2*Mr));
+ const d=new Date(ms),utcMin=d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60+d.getUTCMilliseconds()/60000;let ha=((utcMin+eqt+4*lon)%1440)/4-180;if(ha<-180)ha+=360;
+ const lr=lat*RAD,z=Math.acos(Math.max(-1,Math.min(1,Math.sin(lr)*Math.sin(decl)+Math.cos(lr)*Math.cos(decl)*Math.cos(ha*RAD))));
+ return 90-z/RAD}
+// Sunrise / sunset (sun centre at -0.833 deg) of the local calendar day containing ms, found by scanning minute by minute
+function sunTimes(ms,lat,lon){const d=new Date(ms);d.setHours(0,0,0,0);const t0=d.getTime(),o={rise:null,set:null,noon:null};let prev=sunElev(t0,lat,lon),best=-99;
+ for(let m=1;m<=1440;m++){const t=t0+m*60000,v=sunElev(t,lat,lon);if(prev<-0.833&&v>=-0.833&&!o.rise)o.rise=t;if(prev>=-0.833&&v<-0.833&&!o.set)o.set=t;if(v>best){best=v;o.noon=t}prev=v}
+ o.polar=!o.rise&&!o.set?(best>-0.833?'day':'night'):null;return o}
+const nextSunEvent=(ms,lat,lon,kind)=>{let t=sunTimes(ms,lat,lon)[kind];if(!t||t<ms)t=sunTimes(ms+86400000,lat,lon)[kind];return t||null};
+const SUN_ON=2,SUN_OFF=5;   // lights on below +2 deg (about 15 min before sunset), off above +5 deg
+// One decision from everything we know. The meter can switch lights ON at any time but can never switch them OFF while the sun is down.
+function lightDecision(i){
+ const sun=i.elev==null?null:(i.elev<SUN_ON?'dark':i.elev>SUN_OFF?'bright':'twilight'),sen=i.sensor||null,eg=i.elev==null?'':' ('+i.elev.toFixed(1)+'\u00b0)';let want,reason;
+ if(i.gpsLost){want=true;reason='GPS lost while moving - probably a tunnel or underpass'}
+ else if(sun==='dark'){want=true;reason='sun is down'+eg}
+ else if(sun==='bright'){if(sen==='dark'){want=true;reason='daytime but the light meter reads dark (tunnel, shade or heavy cloud)'}else{want=false;reason='sun is up'+eg+(sen==='bright'?', meter agrees':'')}}
+ else if(sun==='twilight'){want=sen==='bright'?!!i.prevOn:true;reason='twilight'+eg}
+ else if(sen==='dark'){want=true;reason='meter reads dark (no location yet)'}
+ else if(sen==='bright'){want=false;reason='meter reads bright (no location yet)'}
+ else{want=null;reason='no location and no light meter - cannot decide'}
+ const mismatch=(sun==='dark'&&sen==='bright')||(sun==='bright'&&sen==='dark');   // sun and meter disagree: look every second
+ return{want:want,reason:reason,sunSays:sun,sensorSays:sen,mismatch:mismatch,interval:i.gpsLost||mismatch?1:sun==='twilight'?3:sen?15:(sun?20:10)}}
+class AutoLight{
+ constructor(env){this.env=env;this.on=false;this.next=0;this.pend=null;this.lastChange=-1e9;this.lastQ=-1e9;this.lastKey='';this.lastHistT=0;this.pauseUntil=0;this.man=0;this.hist=[];this.status='Auto off';this.last=null;
+  this.k={holdOn:1500,holdOff:20000,dwell:10000,pause:600000}}   // ON after 1.5 s of sensor evidence (instantly after sunset), OFF only after 20 s, never within 10 s of a change
+ start(){this.on=true;this.next=0;this.pend=null;this.pauseUntil=0;this.man=0;this.env.log('[AUTO] headlight auto started')}
+ stop(){if(this.on)this.env.log('[AUTO] headlight auto stopped');this.on=false;this.pend=null;this.status='Auto off'}
+ async tick(){if(!this.on||this.busy)return;this.busy=true;try{await this.tick1()}finally{this.busy=false}}   // never two ticks at once while a lamp command is in flight
+ async tick1(){
+  const e=this.env,t=e.now(),bike=e.bike;
+  if(!e.ready()){this.status='Auto waiting for the bike';this.prevLamp=null;return}
+  if(t<this.pauseUntil){this.status='Auto paused - resumes in '+Math.ceil((this.pauseUntil-t)/60000)+' min (tap Auto to resume now)';return}
+  if(this.pauseUntil){this.pauseUntil=0;this.prevLamp=null;e.log('[AUTO] pause over, resuming')}
+  if(!(e.streaming&&e.streaming())&&t-this.lastQ>=4000){this.lastQ=t;await bike.req('lightQ',null,{retry:0})}   // no telemetry stream: ask the bike for the lamp state every 4 s
+  const lamp=bike.T.light;
+  if(lamp!=null){const c=bike.lightCmd;   // did the lamp change without a command from us? then the rider did it - step back instead of fighting
+   if(this.prevLamp!=null&&lamp!==this.prevLamp&&!(c&&c.t>=this.prevT)){this.pauseUntil=t+this.k.pause;this.prevLamp=lamp;this.prevT=t;this.pend=null;e.log('[AUTO] the headlight was changed on the bike - auto paused for '+this.k.pause/60000+' min');this.status='Auto paused';return}
+   this.prevLamp=lamp;this.prevT=t}
+  if(lamp==null||t<this.next)return;
+  const el=e.elev(),sensor=e.sensor(),d=lightDecision({elev:el,sensor:sensor,gpsLost:e.gpsLost(),prevOn:lamp===1});this.last=d;
+  if(e.meterEvery)e.meterEvery(d.interval);   // the cadence idea: sample the meter every second when sun and meter disagree, rarely when they agree
+  const key=d.want+'|'+d.sunSays+'|'+sensor;if(key!==this.lastKey||t-this.lastHistT>=15000){this.lastKey=key;this.lastHistT=t;this.hist.push({t:t,elev:el==null?null:+el.toFixed(1),sensor:sensor,sun:d.sunSays,want:d.want,lamp:lamp,why:d.reason,sampleEvery:d.interval});if(this.hist.length>60)this.hist.shift()}
+  if(d.want==null||d.want===(lamp===1))this.pend=null;
+  else{if(!this.pend||this.pend.want!==d.want)this.pend={want:d.want,t0:t};
+   const hold=d.want?(d.sunSays==='dark'&&!d.gpsLost?0:this.k.holdOn):this.k.holdOff,ready=t-this.pend.t0>=hold&&(d.want||t-this.lastChange>=this.k.dwell);
+   if(ready){this.pend=null;this.lastChange=t;const ok=await bike.setLight(d.want,d.reason);if(!ok)this.next=t+2000}}
+  this.status='Auto \u00b7 lamp '+(d.want==null?(lamp===1?'on':'off'):(d.want?'on':'off'))+' \u00b7 '+d.reason}
+}
 //#UI
 const U=s=>{const d=bike.div(),v=s.vr/d.vd,a=s.cr/d.cd;return{t:s.t,kmh:s.sp/d.sd,amps:a,volts:v,w:v*a*(cfg.flip?-1:1)}};
 let tabNow='ride';
@@ -394,9 +459,8 @@ const bike=new Bike(ui);
 ui.ask=(msg,opts)=>new Promise(res=>{$('askm').textContent=msg;const b=$('askb');b.innerHTML='';opts.forEach((o,i)=>{const e=document.createElement('button');e.textContent=o;e.onclick=()=>{$('ask').style.display='none';res(i)};b.appendChild(e)});$('ask').style.display='block'});
 const B=(id,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{try{await fn()}catch(e){bike.j('[ERR] '+e.message)}};$(id).appendChild(b);return b};
 const poll=async()=>{for(const n of['fw','lightQ','gearR','limR','bms','bat','ride']){await bike.req(n);await sleep(150)}};
-const modeB=[],lightB=[];let lastLim=0;
+const modeB=[];let lastLim=0;
 B('c0','Poll all',poll);B('c0','Read BMS',()=>bike.req('bms'));B('c0','Read ride',()=>bike.req('ride'));
-lightB.push(B('c1','Off',()=>bike.req('lightW',[0])),B('c1','On',()=>bike.req('lightW',[1])));B('c1','Query',()=>bike.req('lightQ'));
 for(let m=0;m<4;m++)modeB.push(B('c2',String(m),()=>bike.setMode(m)));B('c2b','Read',()=>bike.req('gearR'));
 B('c2b','Reset learned',()=>{cache.recipes={};cache.bad={2:['primary_then_secondary']};sv('bird.cache',cache);ui.learned();bike.j('[CALIBRATE] cleared learned mode data')});
 B('c3','Write',()=>{const v=parseInt($('sl').value,10);if(!(v>=10&&v<=cfg.maxlim))throw new Error('speed limit must be 10 to '+cfg.maxlim+' (change the ceiling in Setup)');return bike.setLimit(v)});B('c3','Read',()=>bike.req('limR'));
@@ -436,9 +500,9 @@ $('cpl').onclick=()=>{try{navigator.clipboard.writeText($('log').textContent);bi
 $('share').onclick=async()=>{const t=bike.report();
  try{if(navigator.share){await navigator.share({title:'Bird BLE report',text:t});return}}catch(e){if(e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(t);bike.j('[GUI] report copied - paste it into the chat')}catch(e){const r=$('rep');r.style.display='block';r.value=t;r.select();bike.j('[GUI] select all in the box above the frames list and copy it')}};
-const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('tiles').checked=!!cfg.tiles;$('adv').checked=!!cfg.adv;$('tileUrl').value=cfg.tileUrl||'';$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
+const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('tiles').checked=!!cfg.tiles;$('cam').checked=!!cfg.cam;$('camDark').value=cfg.camDark;$('camBright').value=cfg.camBright;$('adv').checked=!!cfg.adv;$('tileUrl').value=cfg.tileUrl||'';$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
 $('save').onclick=()=>{cfg.key=$('k').value.replace(/[^0-9a-f]/gi,'');['sd','cd','vd'].forEach(i=>cfg[i]=parseFloat($(i).value)||0);cfg.on=parseFloat($('on').value)||0.8;cfg.maxlim=Math.min(99,parseInt($('maxlim').value,10)||40);
- cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;cfg.tiles=$('tiles').checked?1:0;cfg.adv=$('adv').checked?1:0;cfg.tileUrl=$('tileUrl').value.trim()||'https://tile.openstreetmap.org/{z}/{x}/{y}.png';sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
+ cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;cfg.tiles=$('tiles').checked?1:0;cfg.cam=$('cam').checked?1:0;cfg.camDark=parseFloat($('camDark').value)||40;cfg.camBright=parseFloat($('camBright').value)||75;cfg.adv=$('adv').checked?1:0;cfg.tileUrl=$('tileUrl').value.trim()||'https://tile.openstreetmap.org/{z}/{x}/{y}.png';sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
 function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
@@ -462,7 +526,7 @@ function hero(){const T=bike.T,s=T.last,f=!!s&&now()-s.t<=4,u=f&&U(s);
  $('hs').textContent=f?u.kmh.toFixed(1):'--';$('hp').textContent=f?(Math.abs(u.w)>=1000?(u.w/1000).toFixed(2):String(Math.round(u.w))):'--';$('hpl').textContent=f&&Math.abs(u.w)>=1000?'kW':'Watts';$('hv').textContent=f?u.volts.toFixed(1):'--';$('hb').textContent=T.pct!=null?T.pct+'%':'--';
  document.body.classList.toggle('moving',f&&u.kmh>3)}
 // Reflect the bike's real state on the controls: current gear, headlight, speed cap
-function marks(){const T=bike.T;modeB.forEach((b,i)=>b.classList.toggle('on',T.gear===i));lightB.forEach((b,i)=>b.classList.toggle('on',T.light===i));
+function marks(){const T=bike.T;modeB.forEach((b,i)=>b.classList.toggle('on',T.gear===i));lampUi();
  if(T.lim&&T.lim!==lastLim&&document.activeElement!==$('sl')){lastLim=T.lim;$('sl').value=T.lim}}
 function draw(){
  const cv=$('cv'),r=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;if(!r.width)return;
@@ -603,7 +667,54 @@ function drawProfile(cv,r,S){
  x.beginPath();x.strokeStyle='#5eead4';x.lineWidth=1.5;let st=false;P.forEach(p=>{if(p[8]==null)return;st?x.lineTo(X(p[0]),YB(p[8])):x.moveTo(X(p[0]),YB(p[8]));st=true});x.stroke();
  x.fillStyle='rgba(255,255,255,.45)';x.textAlign='left';x.fillText(fmtClock(S.start),L,H-4);x.textAlign='center';x.fillText(fmtClock(S.start+span/2),(L+W-R)/2,H-4);x.textAlign='right';x.fillText(fmtClock(S.end),W-R,H-4)}
 function repairRides(){const all=rideStore.get();let ch=false,fixed=0;all.forEach(r=>{const k=repairRide(r);if(k)ch=true;if(k===2)fixed++});if(ch)rideStore.set(all);if(fixed)bike.j('[RIDE] corrected '+fixed+' ride(s) recorded with the old wrong scale')}
-setInterval(refresh,500);recRecover();repairRides();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
+
+// ---- Auto headlight (UI): location, optional light meter, the 1 Hz engine ----
+const loc=Object.assign({la:null,lo:null,t:0,err:'',busy:0},(()=>{try{return JSON.parse(localStorage.getItem('bird.loc'))||{}}catch(e){return{}}})());
+function locRefresh(force){if(!navigator.geolocation||loc.busy)return;if(!force&&loc.t&&Date.now()-loc.t<600000)return;loc.busy=1;
+ navigator.geolocation.getCurrentPosition(p=>{loc.busy=0;loc.la=p.coords.latitude;loc.lo=p.coords.longitude;loc.t=Date.now();loc.err='';sv('bird.loc',{la:+loc.la.toFixed(3),lo:+loc.lo.toFixed(3),t:loc.t})},e=>{loc.busy=0;loc.err=e.message||'no location'},{enableHighAccuracy:false,maximumAge:600000,timeout:20000})}
+const pos=()=>rec.on&&rec.fix&&Date.now()-rec.fix.t<60000?[rec.fix.la,rec.fix.lo]:(loc.la!=null?[loc.la,loc.lo]:null);
+// Light meter. Safari on iOS has no ambient light sensor, so: the real sensor where it exists, else (opt-in) the front camera's average brightness.
+const meter={kind:'',v:null,t:0,state:null,log:[],err:'',stream:null,vid:null,cv:null,timer:null,sensor:null,every:1,openedAt:0,opening:false,nextOpen:0,sampled:false,
+ start(){if(this.kind)return;this.every=1;
+  try{if(window.AmbientLightSensor){const s=new AmbientLightSensor({frequency:1});s.onreading=()=>this.set(s.illuminance,'lux');s.onerror=e=>{this.err=(e.error&&e.error.message)||'sensor error'};s.start();this.sensor=s;this.kind='lux';return}}catch(e){this.err=e.message}
+  if(cfg.cam&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){this.kind='cam';this.nextOpen=0;this.timer=setInterval(()=>this.camTick(),1000);this.camTick()}},
+ open(){this.opening=true;this.sampled=false;
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:64},height:{ideal:48}},audio:false}).then(st=>{this.opening=false;if(!this.kind){st.getTracks().forEach(t=>t.stop());return}
+   this.stream=st;this.openedAt=Date.now();const v=document.createElement('video');v.muted=true;v.autoplay=true;v.setAttribute('playsinline','');v.style.cssText='position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;left:0;top:0';document.body.appendChild(v);v.srcObject=st;v.play().catch(()=>{});this.vid=v;
+   if(!this.cv){this.cv=document.createElement('canvas');this.cv.width=16;this.cv.height=12}}).catch(e=>{this.opening=false;this.err=e.message||'camera blocked';this.kind='';clearInterval(this.timer);bike.j('[AUTO] camera light meter unavailable: '+this.err)})},
+ close(){if(this.stream)this.stream.getTracks().forEach(t=>t.stop());if(this.vid&&this.vid.parentNode)this.vid.parentNode.removeChild(this.vid);this.stream=null;this.vid=null},
+ // camera on continuously while the sun and the meter disagree (or at dusk); otherwise one ~2 s sample every 'every' seconds with the camera off in between
+ camTick(){const t=Date.now();if(this.opening)return;
+  if(this.every<=3){if(!this.stream)this.open();else this.grab();return}
+  if(this.stream){this.grab();if(this.sampled&&t-this.openedAt>1200)this.close();return}
+  if(t>=this.nextOpen){this.nextOpen=t+this.every*1000;this.open()}},
+ stop(){try{this.sensor&&this.sensor.stop()}catch(e){}clearInterval(this.timer);this.close();Object.assign(this,{kind:'',sensor:null,timer:null,v:null,state:null,opening:false,sampled:false})},
+ grab(){const v=this.vid;if(!v||!v.videoWidth||!this.cv)return;const c=this.cv.getContext('2d');c.drawImage(v,0,0,16,12);const d=c.getImageData(0,0,16,12).data;let s=0;for(let i=0;i<d.length;i+=4)s+=0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2];this.sampled=true;this.set(s/(d.length/4),'cam')},
+ set(v,kind){this.v=v;this.t=Date.now();const th=kind==='lux'?[60,200]:[cfg.camDark||40,cfg.camBright||75];
+  if(v<th[0])this.state='dark';else if(v>th[1])this.state='bright';else if(!this.state)this.state='mid';   // inside the band keep the previous answer (hysteresis)
+  this.log.push([this.t,+v.toFixed(1),this.state]);if(this.log.length>120)this.log.shift()},
+ get now(){return this.kind&&Date.now()-this.t<Math.max(8000,this.every*1500)?this.state:null}};
+const gpsLost=()=>{if(!rec.on||rec.watch==null)return false;const s=bike.T.last;if(!(s&&now()-s.t<=4&&U(s).kmh>5))return false;return Date.now()-(rec.fix?rec.fix.t:rec.r.start)>10000||(rec.fix&&rec.fix.ac>100)};
+const autoLight=new AutoLight({now:()=>Date.now(),log:t=>bike.j(t),bike:bike,ready:()=>bike.ok,elev:()=>{const p=pos();return p?sunElev(Date.now(),p[0],p[1]):null},sensor:()=>meter.now,gpsLost:gpsLost,streaming:()=>bike.stream,meterEvery:s=>{meter.every=s}});
+function startAuto(){cfg.lmode='auto';sv('bird.cfg',cfg);locRefresh(true);meter.start();autoLight.start()}
+function stopAuto(){autoLight.stop();meter.stop();cfg.lmode='';sv('bird.cfg',cfg)}
+setInterval(()=>{if(!autoLight.on)return;if(!loc.t||Date.now()-loc.t>600000)locRefresh();autoLight.tick().catch(e=>bike.j('[AUTO] '+e.message))},1000);
+function autoInfo(){const p=pos(),el=p?sunElev(Date.now(),p[0],p[1]):null;let s=autoLight.status;
+ if(el!=null){const ev=el>0?'set':'rise',t=nextSunEvent(Date.now(),p[0],p[1],ev);if(t)s+=' \u00b7 '+(ev==='set'?'sunset ':'sunrise ')+fmtClock(t)}else s+=loc.err?' \u00b7 location: '+loc.err:' \u00b7 waiting for location';
+ if(meter.kind)s+=' \u00b7 '+(meter.kind==='cam'?'camera ':'light ')+(meter.v==null?'--':Math.round(meter.v))+(meter.now?' ('+meter.now+')':'');return s}
+function lampUi(){const T=bike.T,m=autoLight.on?'auto':(T.light===1?'on':T.light===0?'off':''),ix={off:0,auto:1,on:2}[m];
+ $('hlt').style.transform='translateX('+(ix==null?0:ix*100)+'%)';$('hlt').className=m||'none';
+ document.querySelectorAll('#hl button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+ $('hlst').textContent=T.light==null?'':(T.light===1?'\u25cf lamp on':'\u25cb lamp off');$('hlst').style.color=T.light===1?'#fbbf24':'';
+ $('hlmsg').textContent=autoLight.on?autoInfo():(T.light==null?'Reading the lamp state\u2026':'')}
+document.querySelectorAll('#hl button').forEach(b=>b.onclick=async()=>{try{const m=b.dataset.m;
+ if(m==='auto'){if(!bike.ok){bike.j('[AUTO] connect to the bike first');return}startAuto();lampUi();return}
+ stopAuto();if(!bike.ok){bike.j('[WARN] not connected to bike');lampUi();return}
+ await bike.setLight(m==='on','you chose '+m);lampUi()}catch(e){bike.j('[ERR] '+e.message)}});
+function autoReport(){const p=pos();return{on:autoLight.on,status:autoLight.status,settings:autoLight.k,pausedUntil:autoLight.pauseUntil||null,
+ location:p?{lat:+p[0].toFixed(1),lon:+p[1].toFixed(1),ageMin:loc.t?Math.round((Date.now()-loc.t)/60000):null}:null,locationError:loc.err||null,sunElev:p?+sunElev(Date.now(),p[0],p[1]).toFixed(1):null,
+ meter:{kind:meter.kind,error:meter.err||null,cameraThresholds:[cfg.camDark,cfg.camBright],last:meter.log.slice(-40)},decisions:autoLight.hist.slice(-40)}}
+setInterval(refresh,500);recRecover();repairRides();if(cfg.lmode==='auto')startAuto();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
 if(!navigator.bluetooth||!window.isSecureContext){const e=$('err');e.style.display='block';e.textContent=!navigator.bluetooth?'This browser has no Web Bluetooth. Open this page in Bluefy.':'Web Bluetooth needs HTTPS - host this page on an https:// address.'}
 draw();
 </script></body></html>
