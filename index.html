@@ -100,7 +100,7 @@ nav button.on{color:var(--ac)}
  <div class="card hero">
   <div class="htop"><button id="rec" class="recb"><i></i><span id="rect">Start</span></button><div id="badge" class="pill off"><i></i><span id="btxt">Stream off</span></div><span id="rt" class="rtime"></span></div>
   <div class="speed"><b id="hs">--</b><small>km/h</small></div>
-  <div class="trio quiet"><div><b id="hp">--</b><small>Watts</small></div><div><b id="hv">--</b><small>Volts</small></div><div><b id="hb">--</b><small>Battery</small></div></div>
+  <div class="trio quiet"><div><b id="hp">--</b><small id="hpl">Watts</small></div><div><b id="hv">--</b><small>Volts</small></div><div><b id="hb">--</b><small>Battery</small></div></div>
  </div>
  <div class="card chart">
   <div class="bar quiet"><div class="seg" id="wseg"><button data-w="60">1m</button><button data-w="120" class="on">2m</button><button data-w="300">5m</button><button data-w="900">15m</button></div><input type="hidden" id="win" value="120"><label class="sw"><input type="checkbox" id="stm"><i></i><span>Live</span></label></div>
@@ -136,7 +136,10 @@ nav button.on{color:var(--ac)}
   <label class="f">Motor counts as ON above (A)</label><input type="number" id="on" step="0.1">
   <label class="f">Highest speed limit this app may write (km/h)</label><input type="number" id="maxlim">
   <label class="sw line"><span>Flip current sign</span><input type="checkbox" id="flip"><i></i></label>
-  <label class="sw line"><span>Verbose log</span><input type="checkbox" id="vb"><i></i></label></div>
+  <label class="sw line"><span>Verbose log</span><input type="checkbox" id="vb"><i></i></label>
+  <label class="sw line"><span>Street map behind rides</span><input type="checkbox" id="tiles"><i></i></label>
+  <label class="f">Map tile address <small>uses {z} {x} {y}; default OpenStreetMap</small></label><input type="text" id="tileUrl" autocapitalize="off">
+  <label class="sw line"><span>Advanced mode commands <small>(one may crash the display)</small></span><input type="checkbox" id="adv"><i></i></label></div>
  <button id="save" class="pri wide">Save</button>
  <p class="hint">Key from your PC: python -c "from bird_ble import AES_KEY; print(AES_KEY.hex())"<br>Set iOS Settings &gt; Display &gt; Auto-Lock to Never and keep Bluefy in front while riding.<br>Version <span id="ver"></span></p>
 </section>
@@ -153,13 +156,13 @@ nav button.on{color:var(--ac)}
 
 <script>
 'use strict';
-const APP='2.4',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
+const APP='2.5',SVC='60000001-0000-1000-8000-00805f9b34fb',HS=Uint8Array.from([6,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]);
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>performance.now()/1000;
 const H2=n=>n.toString(16).padStart(2,'0').toUpperCase(),HEX=a=>Array.from(a,H2).join(' ');
 const fromHex=s=>{s=s.replace(/[^0-9a-f]/gi,'');const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return Uint8Array.from(o)};
 const ld=(k,d)=>{try{return Object.assign(d,JSON.parse(localStorage.getItem(k))||{})}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52,mig:0}),cache=ld('bird.cache',{recipes:{},bad:{}});
-if(!cfg.mig){if(cfg.vd===10)cfg.vd=0;if(cfg.cd===10)cfg.cd=0;cfg.mig=2;sv('bird.cfg',cfg)}   // v1 saved 10/10/10 as 'settings'; they were wrong and override the right ones
+const cfg=ld('bird.cfg',{key:'',flip:0,verbose:0,sd:0,cd:0,vd:0,on:0.8,maxlim:52,mig:0,adv:0,tiles:1,tileUrl:'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}),cache=ld('bird.cache',{recipes:{},bad:{}});
+if((cfg.mig||0)<3){if(cfg.vd===10)cfg.vd=0;if(cfg.cd===10)cfg.cd=0;cfg.mig=3;sv('bird.cfg',cfg)}   // v1 saved 10/10/10 as 'settings'; they were wrong and override the right ones
 (cache.bad[2]=cache.bad[2]||[]).indexOf('primary_then_secondary')<0&&cache.bad[2].push('primary_then_secondary');
 
 // ---- Protocol registry: one table drives sending, reply matching, naming, stats and the self-test ----
@@ -172,7 +175,8 @@ const C={fw:[1,4,[1],['0104','0105','0106','0107']],gearR:[8,1,[1],['0801']],gea
 const NM={};for(const k in C)NM[H2(C[k][0])+H2(C[k][1])]=k;
 // Safety firewall: never send destructive/irreversible opcodes
 const FORB=[['0602','modifyRootKey - PERMANENT LOCKOUT RISK'],['0220','Clear Odometer - DESTRUCTIVE'],['052101FF','Shutdown - DESTRUCTIVE'],['0301','bleOTA - BLOCKED'],['0302','motorDriverOTA - BLOCKED'],['0304','displayOTA - BLOCKED']];
-const cands=m=>[['primary_only',[[5,0x21,[m]]]],['secondary_only',[[8,2,[m,3]]]],['secondary_no_max',[[8,2,[m]]]],['secondary_then_primary',[[8,2,[m,3]],[5,0x21,[m]]]],['primary_then_secondary',[[5,0x21,[m]],[8,2,[m,3]]]],['primary_1indexed',[[5,0x21,[m+1]]]],['secondary_1indexed',[[8,2,[m+1,3]]]]];
+const cands=m=>{const base=[['primary_only',[[5,0x21,[m]]]]];if(!cfg.adv)return base;   // 0802 and 1-indexed variants never get a reply from this bike and one of them crashes the display
+ return base.concat([['secondary_only',[[8,2,[m,3]]]],['secondary_no_max',[[8,2,[m]]]],['secondary_then_primary',[[8,2,[m,3]],[5,0x21,[m]]]],['primary_then_secondary',[[5,0x21,[m]],[8,2,[m,3]]]],['primary_1indexed',[[5,0x21,[m+1]]]],['secondary_1indexed',[[8,2,[m+1,3]]]]])};
 
 // ---- AES-128 single block (ECB): the browser's crypto has no ECB mode ----
 const AES=(()=>{const S=new Uint8Array(256),I=new Uint8Array(256),xt=a=>((a<<1)^(a&128?27:0))&255,rl=(x,n)=>((x<<n)|(x>>(8-n)))&255;
@@ -194,7 +198,11 @@ class Bike{
  j(t){const l=new Date().toTimeString().slice(0,8)+' '+t;this.logs.push(l);if(this.logs.length>600)this.logs.shift();this.ui.log(l)}
  find(t){this.finds.push(t);this.j(t)}                                   // findings are also kept for the shareable report
  get ok(){return !!(this.dev&&this.dev.gatt.connected&&this.wc)}
- div(){return{sd:cfg.sd||10,cd:cfg.cd||1000,vd:cfg.vd||this.vauto||1000}}   // speed 0.1 km/h, current in mA, voltage in mV (confirmed from a real ride)
+ div(){const s=this.T.last;let vd=cfg.vd||this.vauto||1000,cd=cfg.cd||1000;
+  if(s){if(cfg.vd&&!(s.vr/cfg.vd>=8&&s.vr/cfg.vd<=120)){vd=this.vauto||1000;this.scaleWarn('voltage',cfg.vd,vd)}
+   if(cfg.cd&&Math.abs(s.cr)/cfg.cd>200){cd=1000;this.scaleWarn('current',cfg.cd,cd)}}
+  return{sd:cfg.sd||10,cd:cd,vd:vd}}   // speed 0.1 km/h, current mA, voltage mV (confirmed from a real ride)
+ scaleWarn(k,from,to){if(!this['w'+k]){this['w'+k]=1;this.j('[SCALE] the saved '+k+' divisor '+from+' gives impossible readings - using '+to+' instead (clear it in Setup)')}}
  async connect(dev){
   this.dev=dev;this.closing=false;this.crash=false;
   if(!dev._h){dev._h=1;dev.addEventListener('gattserverdisconnected',()=>this.onDisc())}
@@ -249,7 +257,7 @@ class Bike{
   case'0B01':T.bms1=HEX(b.slice(3,12));break;   // layout not understood yet - kept raw for the report
   case'0B02':T.bms2=HEX(b.slice(3,12));break}}
  tele(b){const T=this.T,s={t:now(),sp:u16(b,3),cr:s16(b,5),vr:u16(b,7),b12:b[12]};
-  if(!cfg.vd)this.vauto=[1,10,100,1000].find(d=>s.vr/d>=8&&s.vr/d<=120)||1000;   // pick the divisor that gives a plausible 8-120 V pack
+  this.vauto=[1,10,100,1000].find(d=>s.vr/d>=8&&s.vr/d<=120)||1000;   // pick the divisor that gives a plausible 8-120 V pack
   Object.assign(T,{range:u16(b,9)/10,pct:b[11],light:b[13],e1:b[14],e2:b[15],last:s});
   if(b[14]||b[15])this.j('[WARN] err1='+b[14]+' err2='+b[15]);this.S.push(s);if(this.S.length>20000)this.S.shift()}
  // Streaming: 1 Hz telemetry plus slower background polls (battery cross-check, charge, gear)
@@ -362,17 +370,25 @@ function summarize(r){
 function gpxOf(r){const G=(r.pts||[]).filter(p=>p[1]!=null);
  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Bird BLE" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+esc(r.name||'Ride')+'</name><trkseg>\n'+
   G.map(p=>'<trkpt lat="'+p[1].toFixed(6)+'" lon="'+p[2].toFixed(6)+'">'+(p[4]!=null?'<ele>'+p[4].toFixed(1)+'</ele>':'')+'<time>'+new Date(p[0]).toISOString()+'</time></trkpt>').join('\n')+'\n</trkseg></trk></gpx>'}
+const fmtP=w=>Math.abs(w)>=1000?(w/1000).toFixed(2)+' kW':Math.round(w)+' W',fmtE=wh=>wh>=1000?(wh/1000).toFixed(2)+' kWh':wh.toFixed(1)+' Wh';
+const mercU=lon=>(lon+180)/360,mercV=lat=>{const r=Math.max(-85.0511,Math.min(85.0511,lat))*RAD;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2};
+const tileXY=(lat,lon,z)=>[Math.floor(mercU(lon)*Math.pow(2,z)),Math.floor(mercV(lat)*Math.pow(2,z))];
+// rides recorded while a saved 10/10 divisor was active hold volts and watts that are 100x / 10000x too big: fix them once
+function repairRide(r){if(r.fx)return 0;r.fx=1;const P=r.pts||[],vs=P.map(p=>p[9]).filter(v=>v!=null).sort((a,b)=>a-b);
+ if(!vs.length||vs[vs.length>>1]<=150)return 1;
+ const mw=Math.max.apply(null,P.map(p=>Math.abs(p[7]||0)))/100,wf=mw>3000?10000:100;
+ P.forEach(p=>{if(p[9]!=null)p[9]=+(p[9]/100).toFixed(2);if(p[7]!=null)p[7]=Math.round(p[7]/wf)});return 2}
 const fmtDur=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function summaryText(r,S){const f=(v,d)=>v==null?'--':v.toFixed(d);
  return [r.name+' - '+new Date(S.start).toLocaleString(),'Duration '+fmtDur(S.dur)+' (moving '+fmtDur(S.moving)+')','Distance '+f(S.dist/1000,2)+' km ('+S.distSrc+')','Average moving '+f(S.avg,1)+' km/h, top '+f(S.vmax,1)+' km/h',
-  'Battery '+(S.bat0!=null?S.bat0+'% -> '+S.bat1+'% (used '+S.used+'%)':'--'),'Energy '+f(S.wh,1)+' Wh'+(S.whkm!=null?' ('+f(S.whkm,1)+' Wh/km)':'')+', regen '+f(S.rg,1)+' Wh','Peak power '+Math.round(S.pk)+' W, average with motor on '+Math.round(S.avgOn)+' W',
+  'Battery '+(S.bat0!=null?S.bat0+'% -> '+S.bat1+'% (used '+S.used+'%)':'--'),'Energy '+fmtE(S.wh)+(S.whkm!=null?' ('+f(S.whkm,1)+' Wh/km)':'')+', regen '+fmtE(S.rg),'Peak power '+fmtP(S.pk)+', average with motor on '+fmtP(S.avgOn),
   'Voltage '+(S.vmin!=null?f(S.vmin,1)+'-'+f(S.vmx,1)+' V':'--'),'Climb '+(S.asc!=null?Math.round(S.asc)+' m':'--')].join('\n')}
 //#UI
 const U=s=>{const d=bike.div(),v=s.vr/d.vd,a=s.cr/d.cd;return{t:s.t,kmh:s.sp/d.sd,amps:a,volts:v,w:v*a*(cfg.flip?-1:1)}};
 let tabNow='ride';
 const ui={log(l){const e=$('log');e.textContent+=l+'\n';if(e.textContent.length>40000)e.textContent=e.textContent.slice(-30000);e.scrollTop=1e9},
  stream(on){$('stm').checked=on},
- status(on){$('st').textContent=on?'Connected'+(bike.dev&&bike.dev.name?' \u00b7 '+bike.dev.name:''):'Not connected';$('st').className=on?'ok':'';$('conn').textContent=on?'Disconnect':'Connect';$('conn').className=on?'ghost':'';$('hdr').className=on?'cn':''},
+ status(on){$('st').textContent=on?'Connected'+(bike.dev&&/^[\x20-\x7e]{2,}$/.test(bike.dev.name||'')?' \u00b7 '+bike.dev.name:''):'Not connected';$('st').className=on?'ok':'';$('conn').textContent=on?'Disconnect':'Connect';$('conn').className=on?'ghost':'';$('hdr').className=on?'cn':''},
  learned(){const k=Object.keys(cache.recipes).sort().join(', ');$('learned').textContent=k?'learned: '+k:'none learned yet'}};
 const bike=new Bike(ui);
 ui.ask=(msg,opts)=>new Promise(res=>{$('askm').textContent=msg;const b=$('askb');b.innerHTML='';opts.forEach((o,i)=>{const e=document.createElement('button');e.textContent=o;e.onclick=()=>{$('ask').style.display='none';res(i)};b.appendChild(e)});$('ask').style.display='block'});
@@ -420,9 +436,9 @@ $('cpl').onclick=()=>{try{navigator.clipboard.writeText($('log').textContent);bi
 $('share').onclick=async()=>{const t=bike.report();
  try{if(navigator.share){await navigator.share({title:'Bird BLE report',text:t});return}}catch(e){if(e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(t);bike.j('[GUI] report copied - paste it into the chat')}catch(e){const r=$('rep');r.style.display='block';r.value=t;r.select();bike.j('[GUI] select all in the box above the frames list and copy it')}};
-const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
+const fill=()=>{$('k').value=cfg.key;['sd','cd','vd','on','maxlim'].forEach(i=>$(i).value=cfg[i]||'');$('flip').checked=!!cfg.flip;$('vb').checked=!!cfg.verbose;$('tiles').checked=!!cfg.tiles;$('adv').checked=!!cfg.adv;$('tileUrl').value=cfg.tileUrl||'';$('limhint').textContent='(10-'+cfg.maxlim+' km/h)'};
 $('save').onclick=()=>{cfg.key=$('k').value.replace(/[^0-9a-f]/gi,'');['sd','cd','vd'].forEach(i=>cfg[i]=parseFloat($(i).value)||0);cfg.on=parseFloat($('on').value)||0.8;cfg.maxlim=Math.min(99,parseInt($('maxlim').value,10)||40);
- cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
+ cfg.flip=$('flip').checked?1:0;cfg.verbose=$('vb').checked?1:0;cfg.tiles=$('tiles').checked?1:0;cfg.adv=$('adv').checked?1:0;cfg.tileUrl=$('tileUrl').value.trim()||'https://tile.openstreetmap.org/{z}/{x}/{y}.png';sv('bird.cfg',cfg);fill();bike.j(fromHex(cfg.key).length===16?'[SETUP] saved':'[SETUP] saved, but the key must be exactly 32 hex characters')};
 function tab(n){tabNow=n;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s_'+n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));if(n==='trips'&&$('trep').style.display==='none')renderTrips();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
@@ -443,7 +459,7 @@ function badge(){const s=bike.T.last;let t,c;
  $('badge').className='pill '+c;$('btxt').textContent=t}
 // Glanceable when moving (the phone sits on the handlebar): numbers grow, everything else fades back
 function hero(){const T=bike.T,s=T.last,f=!!s&&now()-s.t<=4,u=f&&U(s);
- $('hs').textContent=f?u.kmh.toFixed(1):'--';$('hp').textContent=f?String(Math.round(u.w)):'--';$('hv').textContent=f?u.volts.toFixed(1):'--';$('hb').textContent=T.pct!=null?T.pct+'%':'--';
+ $('hs').textContent=f?u.kmh.toFixed(1):'--';$('hp').textContent=f?(Math.abs(u.w)>=1000?(u.w/1000).toFixed(2):String(Math.round(u.w))):'--';$('hpl').textContent=f&&Math.abs(u.w)>=1000?'kW':'Watts';$('hv').textContent=f?u.volts.toFixed(1):'--';$('hb').textContent=T.pct!=null?T.pct+'%':'--';
  document.body.classList.toggle('moving',f&&u.kmh>3)}
 // Reflect the bike's real state on the controls: current gear, headlight, speed cap
 function marks(){const T=bike.T;modeB.forEach((b,i)=>b.classList.toggle('on',T.gear===i));lightB.forEach((b,i)=>b.classList.toggle('on',T.light===i));
@@ -479,7 +495,7 @@ function draw(){
  const dot=(px,py,col)=>{x.fillStyle=col;x.globalAlpha=.25;x.beginPath();x.arc(px,py,7,0,6.283);x.fill();x.globalAlpha=1;x.beginPath();x.arc(px,py,3.2,0,6.283);x.fill()};
  const e=P.length-1,lx=X(P[e].t);dot(lx,Math.min(T0+ph,Math.max(T0,YP(w[e]))),AC);dot(lx,Math.min(sT+sh,Math.max(sT,YS(k[e]))),SP);
  const on=P.filter(p=>p.w>0&&Math.abs(p.amps)>=cfg.on);let wh=0;for(let i=1;i<P.length;i++)wh+=P[i].w*Math.min(5,P[i].t-P[i-1].t)/3600;
- $('stats').innerHTML=[['Peak',Math.round(Math.max.apply(null,w))+' W'],['Avg on',(on.length?Math.round(on.reduce((a,p)=>a+p.w,0)/on.length):0)+' W'],['Energy',wh.toFixed(2)+' Wh'],['Top',Math.max.apply(null,k).toFixed(1)+' km/h']].map(a=>'<div><b>'+a[1]+'</b><span>'+a[0]+'</span></div>').join('')}
+ $('stats').innerHTML=[['Peak',fmtP(Math.max.apply(null,w))],['Avg on',fmtP(on.length?on.reduce((a,p)=>a+p.w,0)/on.length:0)],['Energy',fmtE(wh)],['Top',Math.max.apply(null,k).toFixed(1)+' km/h']].map(a=>'<div><b>'+a[1]+'</b><span>'+a[0]+'</span></div>').join('')}
 function refresh(){recUi();badge();hero();if(tabNow==='ride')draw();if(tabNow==='ctl'){$('tele').innerHTML=rows();marks()}if(tabNow==='diag'){$('insp').textContent=insp();$('caps').textContent=capsText()}}
 
 // ---- Rides (UI): GPS + bike telemetry sampled once a second and saved on this phone ----
@@ -530,9 +546,9 @@ function openRide(id){
  el.innerHTML='<button class="link" id="tback">\u2039 All rides</button>'+
  '<div class="card"><h3>'+esc(fmtDay(S.start))+' \u00b7 '+tod(S.start)+'</h3><div class="rtt">'+fmtClock(S.start)+' \u2013 '+fmtClock(S.end)+'</div><div class="mg">'+
   M(fmtDur(S.dur),'Duration')+M(fmtDur(S.moving),'Moving')+M(f1(S.dist/1000,2)+' km','Distance')+M(f1(S.avg)+' km/h','Avg moving')+M(f1(S.vmax)+' km/h','Top speed')+M(S.asc!=null?Math.round(S.asc)+' m':'--','Climb')+
-  M(S.bat0!=null?S.bat0+'\u2192'+S.bat1+'%':'--','Battery')+M(S.used!=null?S.used+'%':'--','Used')+M(f1(S.wh,1)+' Wh','Energy')+
-  M(S.whkm!=null?f1(S.whkm)+' Wh/km':'--','Efficiency')+M(Math.round(S.pk)+' W','Peak power')+M(Math.round(S.avgOn)+' W','Avg motor on')+
-  M(S.vmin!=null?f1(S.vmin)+'\u2013'+f1(S.vmx)+' V':'--','Voltage')+M(f1(S.rg,1)+' Wh','Regen')+M(String(S.gpsN),'GPS fixes')+
+  M(S.bat0!=null?S.bat0+'\u2192'+S.bat1+'%':'--','Battery')+M(S.used!=null?S.used+'%':'--','Used')+M(fmtE(S.wh),'Energy')+
+  M(S.whkm!=null?f1(S.whkm)+' Wh/km':'--','Efficiency')+M(fmtP(S.pk),'Peak power')+M(fmtP(S.avgOn),'Avg motor on')+
+  M(S.vmin!=null?f1(S.vmin)+'\u2013'+f1(S.vmx)+' V':'--','Voltage')+M(fmtE(S.rg),'Regen')+M(String(S.gpsN),'GPS fixes')+
  '</div><div class="note">Distance from '+S.distSrc+(S.gaps>30?' \u00b7 '+Math.round(S.gaps)+' s without data':'')+'</div></div>'+
  '<div class="card"><div class="bar"><div class="seg" id="cby"><button class="on" data-c="kmh">Speed</button><button data-c="w">Power</button></div></div><canvas id="mapc"></canvas><div class="legend"><span id="lg0"></span><i id="lgb"></i><span id="lg1"></span></div></div>'+
  '<div class="card"><h3>Time at speed</h3>'+bars+'</div><div class="card"><h3>Speed and battery</h3><canvas id="proc"></canvas></div>'+
@@ -547,22 +563,34 @@ function openRide(id){
  $('rdel').onclick=()=>{if(confirm('Delete this ride?')){rideStore.set(rideStore.get().filter(x=>x.id!==r.id));renderTrips()}};
  window.scrollTo(0,0)}
 
-function setupCanvas(cv){const rc=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;if(!rc.width)return null;cv.width=rc.width*dp;cv.height=rc.height*dp;const x=cv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);x.clearRect(0,0,rc.width,rc.height);return{x:x,W:rc.width,H:rc.height}}
+function setupCanvas(cv){const rc=cv.getBoundingClientRect(),dp=window.devicePixelRatio||1;if(!rc.width)return null;cv.width=rc.width*dp;cv.height=rc.height*dp;const x=cv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);x.clearRect(0,0,rc.width,rc.height);return{x:x,W:rc.width,H:rc.height,dp:dp}}
+const TILEC={};
+const tileUrl=(z,x,y)=>(cfg.tileUrl||'https://tile.openstreetmap.org/{z}/{x}/{y}.png').replace('{s}','abc'.charAt((x+y)%3)).replace('{z}',z).replace('{x}',x).replace('{y}',y);
 function drawMap(cv,r,mode){
- const c=setupCanvas(cv);if(!c)return;const x=c.x,W=c.W,H=c.H,F='-apple-system,sans-serif';
- x.strokeStyle='rgba(255,255,255,.04)';x.lineWidth=1;for(let i=40;i<W;i+=40){x.beginPath();x.moveTo(i+.5,0);x.lineTo(i+.5,H);x.stroke()}for(let j=40;j<H;j+=40){x.beginPath();x.moveTo(0,j+.5);x.lineTo(W,j+.5);x.stroke()}
+ const c=setupCanvas(cv);if(!c)return;const x=c.x,W=c.W,H=c.H,dp=c.dp,F='-apple-system,sans-serif';
+ const grid=()=>{x.strokeStyle='rgba(255,255,255,.04)';x.lineWidth=1;for(let i=40;i<W;i+=40){x.beginPath();x.moveTo(i+.5,0);x.lineTo(i+.5,H);x.stroke()}for(let j=40;j<H;j+=40){x.beginPath();x.moveTo(0,j+.5);x.lineTo(W,j+.5);x.stroke()}};
  const G=(r.pts||[]).filter(p=>p[1]!=null&&(p[3]==null||p[3]<=50));
- if(G.length<2){x.fillStyle='rgba(255,255,255,.45)';x.font='13px '+F;x.textAlign='center';x.fillText('No GPS track recorded for this ride',W/2,H/2);$('lg0').textContent='';$('lg1').textContent='';return}
- const la0=G.reduce((a,p)=>a+p[1],0)/G.length,kx=Math.cos(la0*RAD);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
- G.forEach(p=>{const X=p[2]*kx,Y=p[1];x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)});
- const pad=30,s=Math.min((W-2*pad)/Math.max(x1-x0,1e-7),(H-2*pad)/Math.max(y1-y0,1e-7)),ox=(W-(x1-x0)*s)/2,oy=(H-(y1-y0)*s)/2,PX=p=>[ox+(p[2]*kx-x0)*s,oy+(y1-p[1])*s];
+ if(G.length<2){grid();x.fillStyle='rgba(255,255,255,.45)';x.font='13px '+F;x.textAlign='center';x.fillText('No GPS track recorded for this ride',W/2,H/2);$('lg0').textContent='';$('lg1').textContent='';return}
+ let u0=1,u1=0,v0=1,v1=0;G.forEach(p=>{const u=mercU(p[2]),v=mercV(p[1]);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)});
+ const pad=34,zf=Math.min(19,Math.log(Math.min((W-2*pad)/Math.max(u1-u0,1e-9),(H-2*pad)/Math.max(v1-v0,1e-9))/256)/Math.LN2),SS=256*Math.pow(2,zf),cu=(u0+u1)/2,cw=(v0+v1)/2;
+ const PX=p=>[W/2+(mercU(p[2])-cu)*SS,H/2+(mercV(p[1])-cw)*SS];
+ let tiled=0;
+ if(cfg.tiles){const z=Math.max(1,Math.min(19,Math.floor(zf)+1)),n=Math.pow(2,z),ts=SS/n,tx0=Math.max(0,Math.floor((cu-W/2/SS)*n)),tx1=Math.min(n-1,Math.floor((cu+W/2/SS)*n)),ty0=Math.max(0,Math.floor((cw-H/2/SS)*n)),ty1=Math.min(n-1,Math.floor((cw+H/2/SS)*n));
+  if((tx1-tx0+1)*(ty1-ty0+1)<=40){const oc=document.createElement('canvas');oc.width=W*dp;oc.height=H*dp;const o=oc.getContext('2d');o.setTransform(dp,0,0,dp,0,0);
+   for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++){const url=tileUrl(z,tx,ty);let im=TILEC[url];
+    if(!im){im=TILEC[url]=new Image();im.onload=()=>{im.ok=1;if(cv.isConnected&&!cv._rp){cv._rp=1;setTimeout(()=>{cv._rp=0;if(cv.isConnected)drawMap(cv,r,mode)},80)}};im.onerror=()=>{im.bad=1};im.src=url}
+    if(im.ok){o.drawImage(im,W/2+(tx/n-cu)*SS,H/2+(ty/n-cw)*SS,ts+.6,ts+.6);tiled++}}
+   if(tiled){o.globalCompositeOperation='difference';o.fillStyle='#fff';o.fillRect(0,0,W,H);o.globalCompositeOperation='multiply';o.fillStyle='rgb(125,138,152)';o.fillRect(0,0,W,H);   // invert + tint = dark map
+    x.drawImage(oc,0,0,W,H);x.fillStyle='rgba(8,10,13,.28)';x.fillRect(0,0,W,H)}}}
+ if(!tiled)grid();
  const val=p=>mode==='w'?(p[7]||0):pspeed(p),vs=G.map(val).sort((a,b)=>a-b),lo=mode==='w'?Math.min(0,vs[0]):0,hi=Math.max(mode==='w'?200:15,vs[Math.floor(vs.length*.97)]||1),col=p=>spColor((val(p)-lo)/(hi-lo));
- x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=9;x.beginPath();G.forEach((p,i)=>{const q=PX(p);i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
+ x.lineCap='round';x.lineJoin='round';x.strokeStyle='rgba(0,0,0,.65)';x.lineWidth=9;x.beginPath();G.forEach((p,i)=>{const q=PX(p);i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
  x.lineWidth=5;for(let i=1;i<G.length;i++){const a=PX(G[i-1]),b=PX(G[i]);x.strokeStyle=col(G[i]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
  const dot=(q,cl,R)=>{x.fillStyle='#fff';x.beginPath();x.arc(q[0],q[1],R+2.5,0,6.283);x.fill();x.fillStyle=cl;x.beginPath();x.arc(q[0],q[1],R,0,6.283);x.fill()};dot(PX(G[0]),'#4ade80',8);dot(PX(G[G.length-1]),'#f87171',4.5);
- const mpp=111320/s,ns=[10,20,50,100,200,500,1000,2000,5000,10000,20000].find(m=>m/mpp>=50)||20000,len=ns/mpp;
- x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=2;x.beginPath();x.moveTo(12,H-14);x.lineTo(12+len,H-14);x.moveTo(12,H-18);x.lineTo(12,H-10);x.moveTo(12+len,H-18);x.lineTo(12+len,H-10);x.stroke();
- x.fillStyle='rgba(255,255,255,.7)';x.font='10px '+F;x.textAlign='left';x.fillText(ns>=1000?ns/1000+' km':ns+' m',12,H-22);x.textAlign='right';x.fillText('N \u2191',W-10,16);x.textAlign='left';x.fillStyle='#4ade80';x.fillText('\u25cf start',12,16);x.fillStyle='#f87171';x.fillText('\u25cf end',62,16);
+ const la0=G.reduce((a,p)=>a+p[1],0)/G.length,mpp=156543.03392*Math.cos(la0*RAD)/Math.pow(2,zf),ns=[10,20,50,100,200,500,1000,2000,5000,10000,20000].find(m=>m/mpp>=50)||20000,len=ns/mpp;
+ x.strokeStyle='rgba(255,255,255,.8)';x.lineWidth=2;x.beginPath();x.moveTo(12,H-14);x.lineTo(12+len,H-14);x.moveTo(12,H-18);x.lineTo(12,H-10);x.moveTo(12+len,H-18);x.lineTo(12+len,H-10);x.stroke();
+ x.fillStyle='rgba(255,255,255,.8)';x.font='10px '+F;x.textAlign='left';x.fillText(ns>=1000?ns/1000+' km':ns+' m',12,H-22);x.textAlign='right';x.fillText('N \u2191',W-10,16);x.textAlign='left';x.fillStyle='#4ade80';x.fillText('\u25cf start',12,16);x.fillStyle='#f87171';x.fillText('\u25cf end',62,16);
+ if(tiled){x.fillStyle='rgba(255,255,255,.65)';x.font='9px '+F;x.textAlign='right';x.fillText('\u00a9 OpenStreetMap contributors'+(/carto/i.test(cfg.tileUrl||'')?' \u00b7 \u00a9 CARTO':''),W-8,H-5)}
  $('lg0').textContent=lo.toFixed(0)+(mode==='w'?' W':' km/h');$('lg1').textContent=hi.toFixed(0)+(mode==='w'?' W':' km/h')+(vs[vs.length-1]>hi?'+':'')}
 function drawProfile(cv,r,S){
  const c=setupCanvas(cv);if(!c)return;const x=c.x,W=c.W,H=c.H,P=r.pts||[],F='-apple-system,sans-serif';if(P.length<2)return;
@@ -574,7 +602,8 @@ function drawProfile(cv,r,S){
  x.beginPath();x.strokeStyle='#a5b4fc';x.lineWidth=1.5;x.lineJoin='round';P.forEach((p,i)=>i?x.lineTo(X(p[0]),YS(pspeed(p))):x.moveTo(X(p[0]),YS(pspeed(p))));x.stroke();
  x.beginPath();x.strokeStyle='#5eead4';x.lineWidth=1.5;let st=false;P.forEach(p=>{if(p[8]==null)return;st?x.lineTo(X(p[0]),YB(p[8])):x.moveTo(X(p[0]),YB(p[8]));st=true});x.stroke();
  x.fillStyle='rgba(255,255,255,.45)';x.textAlign='left';x.fillText(fmtClock(S.start),L,H-4);x.textAlign='center';x.fillText(fmtClock(S.start+span/2),(L+W-R)/2,H-4);x.textAlign='right';x.fillText(fmtClock(S.end),W-R,H-4)}
-setInterval(refresh,500);recRecover();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
+function repairRides(){const all=rideStore.get();let ch=false,fixed=0;all.forEach(r=>{const k=repairRide(r);if(k)ch=true;if(k===2)fixed++});if(ch)rideStore.set(all);if(fixed)bike.j('[RIDE] corrected '+fixed+' ride(s) recorded with the old wrong scale')}
+setInterval(refresh,500);recRecover();repairRides();fill();ui.learned();$('ver').textContent='v'+APP;window.addEventListener('resize',draw);
 if(!navigator.bluetooth||!window.isSecureContext){const e=$('err');e.style.display='block';e.textContent=!navigator.bluetooth?'This browser has no Web Bluetooth. Open this page in Bluefy.':'Web Bluetooth needs HTTPS - host this page on an https:// address.'}
 draw();
 </script></body></html>
